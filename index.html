@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MARINE BATTLES</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --navy: #0a1628;
+    --deep-sea: #061020;
+    --water: #1a3a5c;
+    --water-light: #1e4d72;
+    --fog: rgba(30,50,80,0.85);
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --gold: #ffd700;
+    --green: #00ff88;
+    --red: #ff3355;
+    --text: #c8e0f4;
+    --sidebar-w: 250px;
+    --cell: 26px;
+    --map-cols: 20;
+    --map-rows: 30;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--deep-sea);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ======= TITLE SCREEN ======= */
+  #title-screen {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(ellipse at center, #0d2040 0%, #020810 100%);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 30px;
+  }
+  .title-bg {
+    position: absolute; inset: 0; overflow: hidden;
+  }
+  .wave {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 200px;
+    background: linear-gradient(to top, rgba(0,80,150,0.3), transparent);
+    animation: waveAnim 4s ease-in-out infinite alternate;
+  }
+  @keyframes waveAnim { from{transform:scaleX(1) translateY(0)} to{transform:scaleX(1.05) translateY(-20px)} }
+  .star { position:absolute; background:#fff; border-radius:50%; animation: twinkle 3s ease-in-out infinite alternate; }
+  @keyframes twinkle { from{opacity:0.2} to{opacity:1} }
+
+  .title-text {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 64px; font-weight: 900;
+    color: var(--accent);
+    text-shadow: 0 0 30px var(--accent), 0 0 60px rgba(0,212,255,0.4);
+    letter-spacing: 8px;
+    animation: titlePulse 3s ease-in-out infinite;
+  }
+  @keyframes titlePulse {
+    0%,100%{text-shadow:0 0 30px var(--accent),0 0 60px rgba(0,212,255,0.4)}
+    50%{text-shadow:0 0 50px var(--accent),0 0 100px rgba(0,212,255,0.6),0 0 150px rgba(0,212,255,0.2)}
+  }
+  .title-sub {
+    font-size:14px; color:rgba(200,224,244,0.5); letter-spacing:4px;
+  }
+  .start-btn {
+    margin-top: 20px;
+    padding: 16px 60px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px; font-weight: 700;
+    background: transparent;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    cursor: pointer;
+    letter-spacing: 4px;
+    position: relative; overflow: hidden;
+    transition: all 0.3s;
+  }
+  .start-btn::before {
+    content:''; position:absolute; inset:0;
+    background: var(--accent); transform: scaleX(0);
+    transform-origin: left; transition: transform 0.3s;
+    z-index:-1;
+  }
+  .start-btn:hover { color: var(--deep-sea); text-shadow:none; }
+  .start-btn:hover::before { transform: scaleX(1); }
+
+  /* ======= MAIN LAYOUT ======= */
+  #game-screen { display:none; flex:1; overflow:hidden; }
+  #game-layout {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) 1fr var(--sidebar-w);
+    grid-template-rows: 1fr;
+    height: 100vh;
+    gap: 0;
+  }
+
+  /* ======= SIDEBAR ======= */
+  .sidebar {
+    background: linear-gradient(180deg, #0d1e33 0%, #070f1e 100%);
+    border-right: 1px solid rgba(0,212,255,0.2);
+    padding: 12px 10px;
+    display: flex; flex-direction: column;
+    gap: 10px; overflow-y: auto;
+  }
+  .sidebar:last-child { border-right:none; border-left:1px solid rgba(0,212,255,0.2); }
+
+  .sidebar-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px; font-weight: 700;
+    color: var(--accent); letter-spacing: 3px;
+    text-align: center; padding: 6px 0;
+    border-bottom: 1px solid rgba(0,212,255,0.2);
+    margin-bottom: 4px;
+  }
+  .phase-badge {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.3);
+    padding: 6px 10px; text-align:center;
+    font-size: 13px; color: var(--accent);
+  }
+
+  /* Ship list in placement */
+  .ship-item {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(0,212,255,0.15);
+    padding: 6px 8px;
+    cursor: grab; transition: all 0.2s;
+    display: flex; align-items: center; gap: 8px;
+    position: relative;
+  }
+  .ship-item:hover { border-color: var(--accent); background: rgba(0,212,255,0.08); }
+  .ship-item.selected { border-color: var(--accent); background: rgba(0,212,255,0.15); box-shadow: 0 0 10px rgba(0,212,255,0.3); }
+  .ship-item.depleted { opacity:0.3; cursor:not-allowed; }
+  .ship-letter {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px; font-weight: 900;
+    color: var(--gold); min-width: 22px; text-align:center;
+  }
+  .ship-info { flex:1; }
+  .ship-name { font-size: 13px; color: var(--text); }
+  .ship-count { font-size: 12px; color: rgba(200,224,244,0.5); }
+  .ship-badge {
+    font-size:11px; padding:2px 5px;
+    background: rgba(255,107,53,0.2); border:1px solid rgba(255,107,53,0.4);
+    color: var(--accent2);
+  }
+
+  /* Combat sidebar */
+  .selected-ship-panel {
+    background: rgba(0,212,255,0.05);
+    border: 1px solid rgba(0,212,255,0.2);
+    padding: 10px;
+  }
+  .stat-row { display:flex; justify-content:space-between; font-size:13px; padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05); }
+  .stat-label { color: rgba(200,224,244,0.5); }
+  .stat-val { color: var(--accent); }
+  .hp-bar { height:6px; background:rgba(255,255,255,0.1); margin-top:4px; }
+  .hp-fill { height:100%; background: var(--green); transition: width 0.3s; }
+
+  .action-btn {
+    width: 100%; padding: 8px;
+    background: transparent; border: 1px solid rgba(0,212,255,0.4);
+    color: var(--accent); font-family: 'Share Tech Mono', monospace;
+    font-size: 13px; cursor: pointer; letter-spacing: 1px;
+    transition: all 0.2s; margin-top: 4px;
+  }
+  .action-btn:hover:not(:disabled) { background: rgba(0,212,255,0.15); border-color: var(--accent); }
+  .action-btn:disabled { opacity:0.3; cursor:not-allowed; }
+  .action-btn.active { background: rgba(0,212,255,0.25); border-color: var(--accent); color:#fff; }
+  .action-btn.danger { border-color:rgba(255,51,85,0.4); color:var(--red); }
+  .action-btn.danger:hover:not(:disabled) { background:rgba(255,51,85,0.15); }
+
+  .reset-btn {
+    margin-top: auto;
+    width: 100%; padding: 8px;
+    background: rgba(255,51,85,0.1); border: 1px solid rgba(255,51,85,0.4);
+    color: var(--red); font-family: 'Share Tech Mono', monospace;
+    font-size: 13px; cursor: pointer; letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+  .reset-btn:hover { background: rgba(255,51,85,0.25); }
+
+  .fleet-count { display:flex; flex-wrap:wrap; gap:4px; }
+  .fleet-chip {
+    font-size:12px; padding:3px 6px;
+    background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);
+    display:flex; align-items:center; gap:4px;
+  }
+  .fleet-chip .cl { font-family:'Orbitron',sans-serif; color:var(--gold); }
+
+  .turn-info {
+    background: rgba(0,212,255,0.08);
+    border: 1px solid rgba(0,212,255,0.2);
+    padding: 8px; text-align:center;
+  }
+  .turn-label { font-size:12px; color:rgba(200,224,244,0.5); }
+  .turn-player { font-family:'Orbitron',sans-serif; font-size:15px; color:var(--accent); }
+
+  .activated-ships { display:flex; flex-direction:column; gap:4px; }
+  .activated-chip {
+    font-size:12px; padding:4px 6px;
+    background:rgba(0,255,136,0.08); border:1px solid rgba(0,255,136,0.2);
+    display:flex; justify-content:space-between;
+  }
+
+  .end-turn-btn {
+    width:100%; padding:10px;
+    background: rgba(0,255,136,0.1); border:1px solid rgba(0,255,136,0.4);
+    color: var(--green); font-family:'Orbitron',sans-serif;
+    font-size:13px; cursor:pointer; letter-spacing:2px;
+    transition:all 0.2s;
+  }
+  .end-turn-btn:hover { background:rgba(0,255,136,0.25); }
+
+  /* ======= MAP ======= */
+  #map-container {
+    display: flex; flex-direction:column;
+    align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, #061828 0%, #020810 100%);
+    overflow: hidden; position: relative;
+  }
+  #canvas {
+    cursor: crosshair;
+    image-rendering: pixelated;
+  }
+
+  /* ======= LOG ======= */
+  .log-panel {
+    max-height: 130px; overflow-y:auto;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(0,212,255,0.1);
+    padding: 6px;
+  }
+  .log-entry {
+    font-size: 12px; padding: 2px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: rgba(200,224,244,0.7);
+  }
+  .log-entry.attack { color: var(--accent2); }
+  .log-entry.destroy { color: var(--red); }
+  .log-entry.system { color: var(--accent); }
+
+  /* ======= OVERLAY ======= */
+  #overlay {
+    display:none; position:fixed; inset:0; z-index:200;
+    background: rgba(2,8,16,0.9);
+    align-items:center; justify-content:center;
+    flex-direction:column; gap:20px;
+  }
+  #overlay.show { display:flex; }
+  .overlay-title {
+    font-family:'Orbitron',sans-serif; font-size:56px; font-weight:900;
+    animation: titlePulse 2s ease-in-out infinite;
+  }
+  .overlay-title.win { color:var(--gold); text-shadow:0 0 40px rgba(255,215,0,0.6); }
+  .overlay-title.lose { color:var(--red); text-shadow:0 0 40px rgba(255,51,85,0.6); }
+  .overlay-sub { font-size:18px; color:rgba(200,224,244,0.6); }
+
+  .hint-bar {
+    font-size:12px; color:rgba(200,224,244,0.35);
+    text-align:center; padding:4px;
+    background:rgba(0,0,0,0.3);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:rgba(0,0,0,0.3); }
+  ::-webkit-scrollbar-thumb { background:rgba(0,212,255,0.3); }
+</style>
+</head>
+<body>
+
+<!-- TITLE SCREEN -->
+<div id="title-screen">
+  <div class="title-bg" id="titleBg">
+    <div class="wave"></div>
+  </div>
+  <div class="title-text">MARINE BATTLES</div>
+  <div class="title-sub">— 해전 전략 시뮬레이션 —</div>
+  <button class="start-btn" onclick="startGame()">게임 시작</button>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="game-screen">
+  <div id="game-layout">
+    <!-- LEFT SIDEBAR -->
+    <div class="sidebar" id="leftSidebar">
+      <div class="sidebar-title">COMMAND</div>
+      <div class="phase-badge" id="phaseBadge">1단계: 군함 배치</div>
+      <!-- Content injected by JS -->
+    </div>
+
+    <!-- MAP -->
+    <div id="map-container">
+      <canvas id="canvas"></canvas>
+      <div class="hint-bar" id="hintBar">1단계: A/B/C/D/M/F/S키 선택 | 맵 클릭 배치 | R: 회전 &nbsp;|&nbsp; 2단계: 방향키: 이동 | T: 공격 | R: 회전(-2) | S: 특수 | 미행동 함선 클릭으로 교체 가능</div>
+    </div>
+
+    <!-- RIGHT SIDEBAR -->
+    <div class="sidebar" id="rightSidebar">
+      <div class="sidebar-title">STATUS</div>
+      <button class="reset-btn" onclick="resetGame()">⟳ 게임 초기화</button>
+      <!-- Content injected by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- RESULT OVERLAY -->
+<div id="overlay">
+  <div class="overlay-title" id="overlayTitle">승리</div>
+  <div class="overlay-sub" id="overlaySub"></div>
+  <button class="start-btn" onclick="resetGame()">다시 시작</button>
+</div>
+
+<script>
+// ==================== CONSTANTS ====================
+const COLS = 20, ROWS = 30;
+let CELL = 26;
+const ZONE = { // row ranges
+  player: {start:20, end:30},
+  mid: {start:10, end:20},
+  enemy: {start:0, end:10}
+};
+
+const SHIP_DEFS = [
+  {type:'A', name:'항공모함', speed:3, attack:3, hp:10, radar:7, range:3, w:5, h:2, count:1, special:'carrier'},
+  {type:'B', name:'전함',     speed:3, attack:4, hp:12, radar:3, range:4, w:4, h:2, count:2, special:null},
+  {type:'C', name:'순양함',   speed:4, attack:3, hp:8,  radar:5, range:5, w:4, h:1, count:3, special:null},
+  {type:'D', name:'구축함',   speed:4, attack:3, hp:6,  radar:4, range:5, w:3, h:1, count:5, special:null},
+  {type:'M', name:'기뢰함',   speed:3, attack:2, hp:4,  radar:2, range:2, w:2, h:1, count:2, special:'mine'},
+  {type:'F', name:'고속정',   speed:5, attack:2, hp:2,  radar:2, range:2, w:1, h:1, count:5, special:null},
+  {type:'S', name:'잠수함',   speed:3, attack:4, hp:8,  radar:3, range:5, w:2, h:2, count:2, special:'sub'},
+];
+
+// Colors per ship type
+const SHIP_COLORS = {A:'#ffd700',B:'#ff9955',C:'#55aaff',D:'#55ffaa',M:'#ff55aa',F:'#ffff55',S:'#aa55ff'};
+
+// ==================== STATE ====================
+let state = {
+  phase: 1, // 1=placement, 2=battle
+  turn: 'player', // 'player' | 'enemy'
+  ships: {player:[], enemy:[]},
+  islands: [],
+  mines: {player:[], enemy:[]},
+  revealed: [], // 2D array of booleans [row][col]
+  enemyRevealed: [],
+  selectedShip: null,
+  activatedShips: [],
+  maxActivate: 2,
+  placingShipDef: null,
+  placingRotated: false,
+  attackMode: false,
+  mineMode: false,
+  carrierMode: false,
+  minePlacements: [],
+  carrierTargets: [],
+  vKeyDown: false,
+  tKeyDown: false,
+  sKeyDown: false,
+  log: [],
+};
+
+let canvas, ctx, W, H;
+
+// ==================== INIT ====================
+function initStars() {
+  const bg = document.getElementById('titleBg');
+  for(let i=0;i<80;i++){
+    const s = document.createElement('div');
+    s.className='star';
+    const sz = Math.random()*2+1;
+    s.style.cssText=`width:${sz}px;height:${sz}px;left:${Math.random()*100}%;top:${Math.random()*80}%;animation-delay:${Math.random()*3}s;animation-duration:${2+Math.random()*3}s`;
+    bg.appendChild(s);
+  }
+}
+initStars();
+
+function startGame() {
+  document.getElementById('title-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  initGame();
+}
+
+function initGame() {
+  canvas = document.getElementById('canvas');
+
+  // Dynamically fit the map to the available space
+  const container = document.getElementById('map-container');
+  const availH = container.clientHeight - 30; // leave room for hint bar
+  const availW = container.clientWidth - 4;
+  const cellByH = Math.floor(availH / ROWS);
+  const cellByW = Math.floor(availW / COLS);
+  CELL = Math.max(18, Math.min(cellByH, cellByW));
+
+  W = COLS * CELL;
+  H = ROWS * CELL;
+  canvas.width = W;
+  canvas.height = H;
+  ctx = canvas.getContext('2d');
+
+  // Reset state
+  state = {
+    phase:1, turn:'player',
+    ships:{player:[], enemy:[]},
+    islands:[], mines:{player:[], enemy:[]},
+    revealed: Array.from({length:ROWS},()=>Array(COLS).fill(false)),
+    enemyRevealed: Array.from({length:ROWS},()=>Array(COLS).fill(false)),
+    selectedShip:null, activatedShips:[],
+    maxActivate:2, placingShipDef:null, placingRotated:false,
+    attackMode:false, mineMode:false, carrierMode:false,
+    minePlacements:[], carrierTargets:[],
+    vKeyDown:false, tKeyDown:false, sKeyDown:false,
+    log:[],
+    mouseCol:-1, mouseRow:-1,
+    replacingShipId:null,
+    inspectedEnemyShip:null,
+    scanMode:false,
+    scanScansLeft:2,
+    scanSelection:null,   // {c,r} 선택된 3×3 중심
+    scannedCells:[],      // [{c,r}] 이번 턴에 스캔으로 공개된 칸들
+  };
+
+  generateIslands();
+  placeEnemyShips();
+  updateSidebars();
+  draw();
+}
+
+function resetGame() {
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('game-screen').style.display='none';
+  document.getElementById('title-screen').style.display='flex';
+}
+
+// ==================== ISLAND GEN ====================
+function generateIslands() {
+  const count = 3 + Math.floor(Math.random()*3);
+  for(let i=0;i<count;i++){
+    let placed = false, tries=0;
+    while(!placed && tries<50){
+      const w = Math.random()<0.5?2:2;
+      const h = Math.random()<0.5?2:3;
+      const c = Math.floor(Math.random()*(COLS-w));
+      const r = 10 + Math.floor(Math.random()*(10-h));
+      if(canPlaceIsland(c,r,w,h)){
+        state.islands.push({c,r,w,h});
+        placed=true;
+      }
+      tries++;
+    }
+  }
+}
+function canPlaceIsland(c,r,w,h){
+  for(const isl of state.islands){
+    if(c<isl.c+isl.w+1 && c+w>isl.c-1 && r<isl.r+isl.h+1 && r+h>isl.r-1) return false;
+  }
+  return true;
+}
+function isIsland(c,r){
+  for(const isl of state.islands) if(c>=isl.c&&c<isl.c+isl.w&&r>=isl.r&&r<isl.r+isl.h) return true;
+  return false;
+}
+
+// ==================== ENEMY AI PLACEMENT ====================
+function placeEnemyShips() {
+  for(const def of SHIP_DEFS){
+    for(let i=0;i<def.count;i++){
+      let placed=false,tries=0;
+      while(!placed&&tries<200){
+        const rot = Math.random()<0.5;
+        const sw = rot?def.h:def.w, sh = rot?def.w:def.h;
+        const c = Math.floor(Math.random()*(COLS-sw));
+        const r = Math.floor(Math.random()*(10-sh));
+        if(canPlaceShip('enemy',c,r,sw,sh,null,true)){
+          state.ships.enemy.push(createShip(def,'enemy',c,r,sw,sh,rot));
+          placed=true;
+        }
+        tries++;
+      }
+    }
+  }
+}
+
+function createShip(def,owner,c,r,w,h,rotated){
+  return {
+    id: Math.random().toString(36).substr(2,8),
+    type:def.type, name:def.name,
+    speed:def.speed, attack:def.attack,
+    maxHp:def.hp, hp:def.hp,
+    radar:def.radar, range:def.range,
+    w, h, c, r, rotated,
+    owner, alive:true,
+    specialUsed:0, minesLeft:def.special==='mine'?10:0,
+    carrierLeft:def.special==='carrier'?2:0,
+    special:def.special,
+    speedLeft:def.speed,
+    attacked:false,
+    blink:0,
+  };
+}
+
+function canPlaceShip(owner,c,r,w,h,excludeId=null,zoneCheck=false){
+  if(c<0||r<0||c+w>COLS||r+h>ROWS) return false;
+  // zone check only during placement
+  if(zoneCheck){
+    if(owner==='player' && r<ZONE.player.start) return false;
+    if(owner==='enemy' && r+h>ZONE.enemy.end) return false;
+  }
+  // island collision
+  for(let dc=0;dc<w;dc++) for(let dr=0;dr<h;dr++) if(isIsland(c+dc,r+dr)) return false;
+  // ship collision — 모든 군함 항상 충돌 처리
+  for(const s of [...state.ships.player,...state.ships.enemy]){
+    if(!s.alive||s.id===excludeId) continue;
+    if(c<s.c+s.w&&c+w>s.c&&r<s.r+s.h&&r+h>s.r) return false;
+  }
+  return true;
+}
+
+// ==================== VISIBILITY ====================
+function updateVisibility(){
+  const rev = Array.from({length:ROWS},()=>Array(COLS).fill(false));
+  for(const s of state.ships.player){
+    if(!s.alive) continue;
+    const rad = s.radar;
+    for(let r2=0;r2<ROWS;r2++) for(let c2=0;c2<COLS;c2++){
+      // 함선 경계 박스에서 (c2,r2)까지의 최단 맨해튼 거리
+      const gapC = Math.max(0, s.c - c2, c2 - (s.c + s.w - 1));
+      const gapR = Math.max(0, s.r - r2, r2 - (s.r + s.h - 1));
+      if(gapC + gapR <= rad) rev[r2][c2] = true;
+    }
+  }
+  state.revealed = rev;
+}
+
+function isVisible(c,r){
+  if(state.revealed[r]?.[c]) return true;
+  return state.scannedCells.some(sc=>sc.c===c&&sc.r===r);
+}
+function isEnemyShipRevealed(ship){
+  if(ship.special==='sub'){
+    // 잠수함은 아군 함선과 경계가 직접 맞닿을 때(gap=0)만 공개
+    for(const ps of state.ships.player){
+      if(!ps.alive) continue;
+      const gapC = Math.max(0, Math.max(ship.c, ps.c) - Math.min(ship.c+ship.w, ps.c+ps.w));
+      const gapR = Math.max(0, Math.max(ship.r, ps.r) - Math.min(ship.r+ship.h, ps.r+ps.h));
+      if(gapC === 0 && gapR === 0) return true;
+    }
+    return false;
+  }
+  // 일반 함선: 레이더 범위 내 칸이 있으면 공개
+  for(let dc=0;dc<ship.w;dc++) for(let dr=0;dr<ship.h;dr++){
+    if(isVisible(ship.c+dc,ship.r+dr)) return true;
+  }
+  return false;
+}
+
+// ==================== DRAW ====================
+const WATER_COLORS = ['#0a2040','#0b2244','#0a1e3c','#0c2448'];
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  // Water background
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const baseColor = WATER_COLORS[(c+r)%4];
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(c*CELL,r*CELL,CELL,CELL);
+    }
+  }
+
+  // Islands: only draw if cell is visible (or in player zone during placement)
+  for(const isl of state.islands){
+    for(let dc=0;dc<isl.w;dc++) for(let dr=0;dr<isl.h;dr++){
+      const x=(isl.c+dc)*CELL, y=(isl.r+dr)*CELL;
+      const cellVisible = state.phase===2 ? isVisible(isl.c+dc,isl.r+dr) : (isl.r+dr >= ZONE.player.start);
+      if(cellVisible){
+        ctx.fillStyle='#4a3a1a';
+        ctx.fillRect(x+1,y+1,CELL-2,CELL-2);
+        ctx.fillStyle='#5a4a25';
+        ctx.fillRect(x+3,y+3,CELL-6,CELL-6);
+      }
+    }
+  }
+
+  // Fog: phase 1 = rows 0-19 hidden; phase 2 = radar-based
+  // 잠수함이 비공개 상태면 레이더 범위 내라도 해당 칸은 안개 유지
+  const hiddenSubCells = new Set();
+  if(state.phase===2){
+    for(const s of state.ships.enemy){
+      if(!s.alive || s.special!=='sub') continue;
+      if(isEnemyShipRevealed(s)) continue; // 인접해서 공개된 잠수함은 제외
+      for(let dc=0;dc<s.w;dc++) for(let dr=0;dr<s.h;dr++){
+        hiddenSubCells.add(`${s.c+dc},${s.r+dr}`);
+      }
+    }
+  }
+
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      let fogged = false;
+      if(state.phase===1){
+        fogged = (r < ZONE.player.start); // hide top 20 rows (mid + enemy zone)
+      } else {
+        fogged = !isVisible(c,r) || hiddenSubCells.has(`${c},${r}`);
+      }
+      if(fogged){
+        ctx.fillStyle='rgba(5,12,25,0.80)';
+        ctx.fillRect(c*CELL,r*CELL,CELL,CELL);
+        if((c+r)%3===0){
+          ctx.fillStyle='rgba(20,40,70,0.35)';
+          ctx.fillRect(c*CELL+2,r*CELL+2,CELL-4,CELL-4);
+        }
+      }
+    }
+  }
+
+  // Grid overlay — drawn after fog so lines show through mist
+  ctx.save();
+  ctx.translate(0.5, 0.5);
+  ctx.strokeStyle = 'rgba(0,160,200,0.30)';
+  ctx.lineWidth = 1;
+  for(let c=1;c<COLS;c++){
+    ctx.beginPath(); ctx.moveTo(c*CELL,0); ctx.lineTo(c*CELL,H); ctx.stroke();
+  }
+  for(let r=1;r<ROWS;r++){
+    ctx.beginPath(); ctx.moveTo(0,r*CELL); ctx.lineTo(W,r*CELL); ctx.stroke();
+  }
+  // Zone lines on top
+  ctx.strokeStyle = 'rgba(0,212,255,0.55)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6,4]);
+  ctx.beginPath();
+  ctx.moveTo(0,10*CELL); ctx.lineTo(W,10*CELL);
+  ctx.moveTo(0,20*CELL); ctx.lineTo(W,20*CELL);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Outer border
+  ctx.strokeStyle = 'rgba(0,212,255,0.80)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(0,0,W,H);
+  ctx.restore();
+
+  // Placement preview / zone hover
+  if(state.phase===1 && state.mouseCol>=0){
+    const mc=state.mouseCol, mr=state.mouseRow;
+    const inPlayerZone = mr >= ZONE.player.start && mr < ROWS;
+
+    if(state.placingShipDef){
+      const def=state.placingShipDef;
+      const sw=state.placingRotated?def.h:def.w;
+      const sh=state.placingRotated?def.w:def.h;
+      // 배치 가능 구역 밖이면 무조건 빨간색
+      const outOfZone = mr < ZONE.player.start || mr+sh > ROWS;
+      const valid = !outOfZone && canPlaceShip('player',mc,mr,sw,sh,state.replacingShipId||null,true);
+      ctx.fillStyle=valid?'rgba(0,212,255,0.3)':'rgba(255,51,85,0.3)';
+      ctx.strokeStyle=valid?'rgba(0,212,255,0.8)':'rgba(255,51,85,0.8)';
+      ctx.lineWidth=1;
+      for(let dc=0;dc<sw;dc++) for(let dr=0;dr<sh;dr++){
+        ctx.fillRect((mc+dc)*CELL+1,(mr+dr)*CELL+1,CELL-2,CELL-2);
+        ctx.strokeRect((mc+dc)*CELL+1,(mr+dr)*CELL+1,CELL-2,CELL-2);
+      }
+    } else if(!inPlayerZone){
+      // 함선 미선택 상태에서 배치 구역 밖에 있으면 붉은 셀 표시
+      ctx.fillStyle='rgba(255,51,85,0.18)';
+      ctx.strokeStyle='rgba(255,51,85,0.5)';
+      ctx.lineWidth=1;
+      ctx.fillRect(mc*CELL+1,mr*CELL+1,CELL-2,CELL-2);
+      ctx.strokeRect(mc*CELL+1,mr*CELL+1,CELL-2,CELL-2);
+    }
+  }
+
+  // Mines (player can see their own; enemy mines hidden unless close)
+  for(const mine of state.mines.player){
+    ctx.fillStyle='rgba(255,165,0,0.8)';
+    ctx.beginPath();
+    ctx.arc((mine.c+0.5)*CELL,(mine.r+0.5)*CELL,5,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.font=`bold 8px Share Tech Mono`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('N',(mine.c+0.5)*CELL,(mine.r+0.5)*CELL);
+  }
+  for(const mine of state.mines.enemy){
+    // visible if player mine warfare ship is within 5
+    let vis=false;
+    for(const s of state.ships.player){
+      if(s.special==='mine'&&s.alive){
+        if(Math.abs(mine.c-s.c)<=5&&Math.abs(mine.r-s.r)<=5){vis=true;break;}
+      }
+    }
+    if(vis){
+      ctx.fillStyle='rgba(255,51,85,0.8)';
+      ctx.beginPath();
+      ctx.arc((mine.c+0.5)*CELL,(mine.r+0.5)*CELL,5,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  // Mine placement highlights (함선에서 2칸 이내, 함선 칸 제외)
+  if(state.mineMode && state.selectedShip){
+    const s=state.selectedShip;
+    for(let tc=0;tc<COLS;tc++) for(let tr=0;tr<ROWS;tr++){
+      // 함선 경계까지 최단 맨해튼 거리 계산
+      const gapC=Math.max(0, s.c-tc, tc-(s.c+s.w-1));
+      const gapR=Math.max(0, s.r-tr, tr-(s.r+s.h-1));
+      const dist=gapC+gapR;
+      if(dist>=1&&dist<=2&&!isIsland(tc,tr)&&!getShipAt(tc,tr)){
+        const isSelected=state.minePlacements.some(m=>m.c===tc&&m.r===tr);
+        ctx.fillStyle=isSelected?'rgba(255,165,0,0.55)':'rgba(255,165,0,0.18)';
+        ctx.strokeStyle=isSelected?'rgba(255,165,0,1.0)':'rgba(255,165,0,0.5)';
+        ctx.lineWidth=isSelected?2:1;
+        if(!isSelected) ctx.setLineDash([3,3]);
+        ctx.fillRect(tc*CELL+1,tr*CELL+1,CELL-2,CELL-2);
+        ctx.strokeRect(tc*CELL+1,tr*CELL+1,CELL-2,CELL-2);
+        ctx.setLineDash([]);
+        // 선택된 칸에 번호 표시
+        if(isSelected){
+          const idx=state.minePlacements.findIndex(m=>m.c===tc&&m.r===tr);
+          ctx.fillStyle='rgba(255,165,0,0.9)';
+          ctx.fillRect(tc*CELL+2,tr*CELL+2,12,12);
+          ctx.fillStyle='#000';
+          ctx.font='bold 8px Orbitron';
+          ctx.textAlign='center'; ctx.textBaseline='middle';
+          ctx.fillText(`${idx+1}`,tc*CELL+8,tr*CELL+8);
+        }
+      }
+    }
+  }
+
+  // Attack targets highlight (T mode)
+  if(state.attackMode && state.selectedShip){
+    const s=state.selectedShip;
+    const enemies=getAttackTargets(s);
+    for(const e of enemies){
+      for(let dc=0;dc<e.w;dc++) for(let dr=0;dr<e.h;dr++){
+        ctx.fillStyle='rgba(255,51,85,0.3)';
+        ctx.strokeStyle='rgba(255,51,85,0.8)';
+        ctx.lineWidth=1;
+        ctx.fillRect((e.c+dc)*CELL+1,(e.r+dr)*CELL+1,CELL-2,CELL-2);
+        ctx.strokeRect((e.c+dc)*CELL+1,(e.r+dr)*CELL+1,CELL-2,CELL-2);
+      }
+    }
+  }
+
+  // Carrier targets
+  if(state.carrierMode && state.selectedShip){
+    const s=state.selectedShip;
+    const enemies=getCarrierTargets(s);
+    for(const e of enemies){
+      const selIdx=state.carrierTargets.indexOf(e.id);
+      const isSelected=selIdx>=0;
+      // 배경 채우기
+      ctx.fillStyle=isSelected?'rgba(255,215,0,0.35)':'rgba(255,215,0,0.1)';
+      for(let dc=0;dc<e.w;dc++) for(let dr=0;dr<e.h;dr++){
+        ctx.fillRect((e.c+dc)*CELL+1,(e.r+dr)*CELL+1,CELL-2,CELL-2);
+      }
+      // 테두리
+      ctx.lineWidth=isSelected?2.5:1;
+      ctx.strokeStyle=isSelected?'rgba(255,215,0,1.0)':'rgba(255,215,0,0.45)';
+      if(!isSelected) ctx.setLineDash([4,3]);
+      ctx.strokeRect(e.c*CELL+1,e.r*CELL+1,e.w*CELL-2,e.h*CELL-2);
+      ctx.setLineDash([]);
+      // 선택된 경우: 번호 + 체크 표시
+      if(isSelected){
+        ctx.fillStyle='rgba(255,215,0,1.0)';
+        ctx.font=`bold ${Math.max(9,Math.min(CELL*0.55,15))}px Orbitron`;
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(`✈${selIdx+1}`, (e.c+e.w/2)*CELL, (e.r+e.h/2)*CELL);
+        // 좌상단 선택 번호 배지
+        ctx.fillStyle='rgba(255,200,0,0.9)';
+        ctx.fillRect(e.c*CELL+2,e.r*CELL+2,14,14);
+        ctx.fillStyle='#000';
+        ctx.font=`bold 9px Orbitron`;
+        ctx.fillText(`${selIdx+1}`,e.c*CELL+9,e.r*CELL+9);
+      }
+    }
+  }
+
+  // Ships
+  for(const s of [...state.ships.enemy, ...state.ships.player]){
+    if(!s.alive) continue;
+    // In phase 1, never show enemy ships
+    if(s.owner==='enemy') continue;
+    // Ship being picked up: draw faded
+    const beingMoved = (state.replacingShipId===s.id);
+    drawShip(s, beingMoved ? 0.3 : 1.0);
+  }
+  // Enemy ships only in phase 2
+  if(state.phase===2){
+    for(const s of state.ships.enemy){
+      if(!s.alive) continue;
+      if(!isEnemyShipRevealed(s)) continue;
+      drawShip(s, 1.0);
+    }
+  }
+
+  // Selected ship highlight / movement range
+  if(state.selectedShip&&state.selectedShip.alive){
+    const s=state.selectedShip;
+    ctx.strokeStyle='rgba(0,212,255,0.9)';
+    ctx.lineWidth=2;
+    ctx.strokeRect(s.c*CELL,s.r*CELL,s.w*CELL,s.h*CELL);
+    // Glow
+    ctx.shadowColor='rgba(0,212,255,0.5)';
+    ctx.shadowBlur=10;
+    ctx.strokeRect(s.c*CELL,s.r*CELL,s.w*CELL,s.h*CELL);
+    ctx.shadowBlur=0;
+  }
+
+  // Inspected enemy ship highlight (red border)
+  if(state.inspectedEnemyShip&&state.inspectedEnemyShip.alive){
+    const ie=state.inspectedEnemyShip;
+    ctx.strokeStyle='rgba(255,51,85,0.9)';
+    ctx.lineWidth=2;
+    ctx.setLineDash([4,3]);
+    ctx.strokeRect(ie.c*CELL,ie.r*CELL,ie.w*CELL,ie.h*CELL);
+    ctx.shadowColor='rgba(255,51,85,0.5)';
+    ctx.shadowBlur=8;
+    ctx.strokeRect(ie.c*CELL,ie.r*CELL,ie.w*CELL,ie.h*CELL);
+    ctx.shadowBlur=0;
+    ctx.setLineDash([]);
+  }
+
+  // Scan: confirmed scanned area border
+  if(state.scannedCells.length>0){
+    ctx.strokeStyle='rgba(100,255,180,0.55)';
+    ctx.lineWidth=1;
+    ctx.setLineDash([3,3]);
+    for(const sc of state.scannedCells){
+      ctx.strokeRect(sc.c*CELL+1,sc.r*CELL+1,CELL-2,CELL-2);
+    }
+    ctx.setLineDash([]);
+  }
+
+  // Scan: hover 3×3 preview
+  if(state.phase===2 && state.scanMode && state.mouseCol>=0){
+    const mc=state.mouseCol, mr=state.mouseRow;
+    const hasSelection = state.scanSelection!==null;
+    const dc0 = hasSelection ? state.scanSelection.c-1 : mc-1;
+    const dr0 = hasSelection ? state.scanSelection.r-1 : mr-1;
+    ctx.fillStyle='rgba(100,255,180,0.15)';
+    ctx.strokeStyle='rgba(100,255,180,0.8)';
+    ctx.lineWidth=1.5;
+    for(let dc=0;dc<3;dc++) for(let dr=0;dr<3;dr++){
+      const tc=dc0+dc, tr=dr0+dr;
+      if(tc<0||tc>=COLS||tr<0||tr>=ROWS) continue;
+      ctx.fillRect(tc*CELL+1,tr*CELL+1,CELL-2,CELL-2);
+      ctx.strokeRect(tc*CELL+1,tr*CELL+1,CELL-2,CELL-2);
+    }
+    // 외곽 테두리
+    const ox=Math.max(0,dc0)*CELL, oy=Math.max(0,dr0)*CELL;
+    const ow=Math.min(dc0+3,COLS)*CELL-ox;
+    const oh=Math.min(dr0+3,ROWS)*CELL-oy;
+    ctx.strokeStyle='rgba(100,255,180,1.0)';
+    ctx.lineWidth=2;
+    ctx.strokeRect(ox,oy,ow,oh);
+  }
+}
+
+function drawShip(s, opacity=1.0){
+  const x=s.c*CELL, y=s.r*CELL, w=s.w*CELL, h=s.h*CELL;
+  const color = SHIP_COLORS[s.type]||'#fff';
+
+  ctx.globalAlpha = opacity;
+
+  // Blink effect
+  if(s.blink>0 && Math.floor(s.blink/3)%2===0){
+    ctx.fillStyle='rgba(255,51,85,0.6)';
+    ctx.fillRect(x,y,w,h);
+    ctx.globalAlpha=1;
+    return;
+  }
+
+  // Body
+  const alpha = s.owner==='player'?1:0.9;
+  ctx.fillStyle=s.owner==='player'?`rgba(10,30,60,${alpha})`:`rgba(40,10,15,${alpha})`;
+  ctx.fillRect(x+1,y+1,w-2,h-2);
+
+  // Border
+  ctx.strokeStyle=color;
+  ctx.lineWidth=1.5;
+  ctx.globalAlpha=opacity*0.8;
+  ctx.strokeRect(x+1,y+1,w-2,h-2);
+  ctx.globalAlpha=opacity;
+
+  // HP bar
+  const hpRatio=s.hp/s.maxHp;
+  ctx.fillStyle=hpRatio>0.5?'#00ff88':hpRatio>0.25?'#ffaa00':'#ff3355';
+  ctx.fillRect(x+1,y+1,Math.max(0,(w-2)*hpRatio),2);
+
+  // Letter
+  ctx.fillStyle = s.owner==='enemy' ? '#ff3355' : color;
+  ctx.font=`bold ${Math.min(CELL*0.6,14)}px Orbitron`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(s.type, x+w/2, y+h/2);
+
+  ctx.globalAlpha=1;
+}
+
+// ==================== SHIP INTERACTIONS ====================
+function getShipAt(c,r,owner=null){
+  const ships = owner ? state.ships[owner] : [...state.ships.player,...state.ships.enemy];
+  for(const s of ships){
+    if(!s.alive) continue;
+    if(c>=s.c&&c<s.c+s.w&&r>=s.r&&r<s.r+s.h) return s;
+  }
+  return null;
+}
+
+// 두 함선의 경계 박스 사이 최단 맨해튼 거리
+function shipDistance(a, b){
+  const gapC = Math.max(0, Math.max(a.c, b.c) - Math.min(a.c+a.w, b.c+b.w));
+  const gapR = Math.max(0, Math.max(a.r, b.r) - Math.min(a.r+a.h, b.r+b.h));
+  return gapC + gapR;
+}
+
+function getAttackTargets(ship){
+  const enemies = ship.owner==='player' ? state.ships.enemy : state.ships.player;
+  return enemies.filter(e=>{
+    if(!e.alive) return false;
+    if(ship.owner==='player' && !isEnemyShipRevealed(e)) return false;
+    return shipDistance(ship, e) <= ship.range;
+  });
+}
+
+function getCarrierTargets(ship){
+  return state.ships.enemy.filter(e=>{
+    if(!e.alive) return false;
+    if(!isEnemyShipRevealed(e)) return false;
+    return shipDistance(ship, e) <= 7;
+  });
+}
+
+// ==================== CANVAS EVENTS ====================
+canvas && setupCanvasEvents();
+function setupCanvasEvents(){
+  canvas.addEventListener('mousemove',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const sx=canvas.width/rect.width, sy=canvas.height/rect.height;
+    state.mouseCol=Math.floor((e.clientX-rect.left)*sx/CELL);
+    state.mouseRow=Math.floor((e.clientY-rect.top)*sy/CELL);
+    draw();
+  });
+  canvas.addEventListener('mouseleave',()=>{state.mouseCol=-1;state.mouseRow=-1;draw();});
+  canvas.addEventListener('click',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const sx=canvas.width/rect.width, sy=canvas.height/rect.height;
+    const c=Math.floor((e.clientX-rect.left)*sx/CELL);
+    const r=Math.floor((e.clientY-rect.top)*sy/CELL);
+    handleClick(c,r);
+  });
+}
+
+function handleClick(c,r){
+  if(c<0||c>=COLS||r<0||r>=ROWS) return;
+
+  if(state.phase===1){
+    handlePlacementClick(c,r);
+  } else {
+    handleBattleClick(c,r);
+  }
+}
+
+function handlePlacementClick(c,r){
+  if(state.placingShipDef){
+    const def=state.placingShipDef;
+    const sw=state.placingRotated?def.h:def.w;
+    const sh=state.placingRotated?def.w:def.h;
+    // Only allow placement in player zone (rows 20-29)
+    if(r < ZONE.player.start || r+sh > ROWS){
+      return; // outside player zone
+    }
+    if(canPlaceShip('player',c,r,sw,sh, state.replacingShipId||null, true)){
+      // If repositioning an existing ship, remove the old one first
+      if(state.replacingShipId){
+        state.ships.player=state.ships.player.filter(s=>s.id!==state.replacingShipId);
+        state.replacingShipId=null;
+      }
+      state.ships.player.push(createShip(def,'player',c,r,sw,sh,state.placingRotated));
+      state.placingShipDef=null;
+      state.selectedShip=null;
+      addLog(`${def.name} 배치 완료`,'system');
+      updateSidebars();
+      draw();
+    }
+  } else {
+    // Click on an already-placed ship: pick it up for repositioning
+    const s=getShipAt(c,r,'player');
+    if(s){
+      // Pick up the ship — store its def and mark for replacement
+      const def=SHIP_DEFS.find(d=>d.type===s.type);
+      state.selectedShip=s;
+      state.placingShipDef=def;
+      state.placingRotated=s.w!==def.w; // preserve current rotation state
+      state.replacingShipId=s.id;
+      updateSidebars();
+      draw();
+    } else {
+      state.selectedShip=null;
+      state.placingShipDef=null;
+      state.replacingShipId=null;
+      updateSidebars();
+      draw();
+    }
+  }
+}
+
+function handleBattleClick(c,r){
+  // Scan mode: click to select 3×3 center
+  if(state.scanMode && state.phase===2){
+    state.scanSelection={c,r};
+    updateSidebars(); draw();
+    return;
+  }
+
+  // Mine mode
+  if(state.mineMode && state.selectedShip){
+    const s=state.selectedShip;
+    // 함선 경계까지 최단 맨해튼 거리 1~2칸
+    const gapC=Math.max(0, s.c-c, c-(s.c+s.w-1));
+    const gapR=Math.max(0, s.r-r, r-(s.r+s.h-1));
+    const dist=gapC+gapR;
+    if(dist>=1&&dist<=2&&!isIsland(c,r)&&!getShipAt(c,r)){
+      const idx=state.minePlacements.findIndex(m=>m.c===c&&m.r===r);
+      if(idx>=0) state.minePlacements.splice(idx,1);
+      else if(state.minePlacements.length<4) state.minePlacements.push({c,r});
+    }
+    draw(); return;
+  }
+
+  // Carrier mode
+  if(state.carrierMode && state.selectedShip){
+    const e=state.ships.enemy.find(e=>e.alive&&isEnemyShipRevealed(e)&&c>=e.c&&c<e.c+e.w&&r>=e.r&&r<e.r+e.h);
+    if(e){
+      const idx=state.carrierTargets.indexOf(e.id);
+      if(idx>=0) state.carrierTargets.splice(idx,1);
+      else if(state.carrierTargets.length<3) state.carrierTargets.push(e.id);
+    }
+    draw(); return;
+  }
+
+  // Attack mode
+  if(state.attackMode && state.selectedShip){
+    const validTargets=getAttackTargets(state.selectedShip);
+    const target=validTargets.find(e=>c>=e.c&&c<e.c+e.w&&r>=e.r&&r<e.r+e.h);
+    if(target&&!state.selectedShip.attacked){
+      const dmg=state.selectedShip.attack;
+      damageShip(target,dmg,true);
+      state.selectedShip.attacked=true;
+      state.attackMode=false;
+      addLog(`${state.selectedShip.name}이 ${target.name}에 ${dmg} 피해!`,'attack');
+      updateSidebars(); draw();
+      return;
+    }
+  }
+
+  // Click on revealed enemy ship → show info in sidebar (only when not in any special mode)
+  if(!state.attackMode && !state.mineMode && !state.carrierMode){
+    const clickedEnemy = state.ships.enemy.find(e =>
+      e.alive && isEnemyShipRevealed(e) &&
+      c >= e.c && c < e.c + e.w && r >= e.r && r < e.r + e.h
+    );
+    if(clickedEnemy){
+      state.inspectedEnemyShip = clickedEnemy;
+      updateSidebars(); draw();
+      return;
+    }
+  }
+
+  // Select / swap ship
+  if(state.turn==='player'){
+    const s=getShipAt(c,r,'player');
+    if(s&&s.alive){
+      state.inspectedEnemyShip = null; // 아군 선택 시 적 정보 닫기
+      const alreadyActivated=state.activatedShips.includes(s.id);
+      if(!alreadyActivated){
+        if(state.activatedShips.length<state.maxActivate){
+          // Slot available — activate freely
+          state.activatedShips.push(s.id);
+          s.speedLeft=s.speed;
+          s.attacked=false;
+          addLog(`${s.name} 활성화`,'system');
+        } else {
+          // Slots full — try to swap out a ship that hasn't acted yet
+          const swapIdx=state.activatedShips.findIndex(id=>{
+            const as=state.ships.player.find(p=>p.id===id);
+            return as && as.speedLeft===as.speed && !as.attacked;
+          });
+          if(swapIdx>=0){
+            const oldId=state.activatedShips[swapIdx];
+            // deactivate old
+            state.activatedShips.splice(swapIdx,1);
+            // activate new
+            state.activatedShips.push(s.id);
+            s.speedLeft=s.speed;
+            s.attacked=false;
+            addLog(`${s.name}으로 교체 활성화`,'system');
+          } else {
+            addLog('활성 군함 교체 불가 (이미 행동함)','system');
+          }
+        }
+      }
+      state.selectedShip=s;
+      state.attackMode=false; state.mineMode=false; state.carrierMode=false;
+      updateSidebars(); draw();
+    }
+  }
+}
+
+// ==================== KEYBOARD ====================
+document.addEventListener('keydown',e=>{
+  if(state.phase===1){
+    const shipKeys=['A','B','C','D','M','F','S'];
+    const keyUp=e.key.toUpperCase();
+    if(shipKeys.includes(keyUp)){ selectShipToDeploy(keyUp); return; }
+    if(e.key==='r'||e.key==='R'){ state.placingRotated=!state.placingRotated; draw(); }
+    return;
+  }
+
+  if(state.turn!=='player') return;
+
+  const s=state.selectedShip;
+
+  // Arrow keys = move selected activated ship (no V required)
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault();
+    if(!s||!s.alive||s.owner!=='player') return;
+    if(!state.activatedShips.includes(s.id)) return;
+    let dc=0,dr=0;
+    if(e.key==='ArrowLeft') dc=-1;
+    if(e.key==='ArrowRight') dc=1;
+    if(e.key==='ArrowUp') dr=-1;
+    if(e.key==='ArrowDown') dr=1;
+    moveShip(s,dc,dr);
+    return;
+  }
+
+  // I키: 스캔 (함선 선택 여부 무관)
+  if(e.key==='i'||e.key==='I'){
+    if(state.phase!==2||state.turn!=='player') return;
+    if(state.scanMode){
+      // 스캔 모드 종료 → 선택된 영역이 있으면 스캔 실행
+      if(state.scanSelection!==null && state.scanScansLeft>0){
+        const {c:sc,r:sr}=state.scanSelection;
+        const newCells=[];
+        for(let dc=-1;dc<=1;dc++) for(let dr=-1;dr<=1;dr++){
+          const tc=sc+dc, tr=sr+dr;
+          if(tc>=0&&tc<COLS&&tr>=0&&tr<ROWS) newCells.push({c:tc,r:tr});
+        }
+        // 기존 스캔 셀에 병합 (중복 제거)
+        for(const nc of newCells){
+          if(!state.scannedCells.some(x=>x.c===nc.c&&x.r===nc.r)) state.scannedCells.push(nc);
+        }
+        state.scanScansLeft--;
+        addLog(`바다 스캔 완료 (남은 횟수: ${state.scanScansLeft})`, 'system');
+      }
+      state.scanMode=false;
+      state.scanSelection=null;
+    } else {
+      if(state.scanScansLeft<=0){ addLog('스캔 횟수 소진','system'); return; }
+      state.scanMode=true;
+      state.scanSelection=null;
+      // 다른 모드 종료
+      state.attackMode=false; state.mineMode=false; state.carrierMode=false;
+      addLog('스캔 모드: 맵 클릭으로 3×3 구역 선택 후 I키로 확정','system');
+    }
+    updateSidebars(); draw(); return;
+  }
+
+  if(!s||!s.alive||s.owner!=='player') return;
+  if(!state.activatedShips.includes(s.id)) return;
+
+  if(e.key==='t'||e.key==='T'){
+    if(!s.attacked){ state.attackMode=!state.attackMode; state.mineMode=false; state.carrierMode=false; }
+    draw(); return;
+  }
+  if(e.key==='s'||e.key==='S'){
+    if(s.special==='mine'&&(s.minesLeft>0||state.mineMode)){
+      toggleMine();
+    }
+    if(s.special==='carrier'&&(s.carrierLeft>0||state.carrierMode)){
+      toggleCarrier();
+    }
+    draw(); return;
+  }
+  if(e.key==='r'||e.key==='R'){
+    rotateSelected(); return;
+  }
+});
+
+function rotateShip(s){
+  const newW=s.h, newH=s.w;
+  if(canPlaceShip(s.owner,s.c,s.r,newW,newH,s.id,false)){
+    s.w=newW; s.h=newH; s.rotated=!s.rotated;
+  }
+}
+
+function moveShip(s,dc,dr){
+  if(s.speedLeft<=0) return;
+  const nc=s.c+dc, nr=s.r+dr;
+  // 모든 군함을 항상 충돌 처리 (숨겨진 적 포함)
+  if(!canPlaceShip(s.owner,nc,nr,s.w,s.h,s.id,false)){
+    // 숨겨진 적 군함이 원인인지 확인
+    const opponents = s.owner==='player'?state.ships.enemy:state.ships.player;
+    const hitsHidden = opponents.some(e=>
+      e.alive && !isEnemyShipRevealed(e) &&
+      nc<e.c+e.w && nc+s.w>e.c && nr<e.r+e.h && nr+s.h>e.r
+    );
+    const msg = hitsHidden ? '접촉! 적 함선 감지' : '이동 불가!';
+    if(!state.log.length||state.log[0].msg!==msg) addLog(msg,'system');
+    draw(); return;
+  }
+  s.c=nc; s.r=nr; s.speedLeft--;
+  updateVisibility();
+  checkMineTrigger(s);
+  updateSidebars(); draw();
+}
+
+function checkMineTrigger(ship){
+  const mines = ship.owner==='player'?state.mines.enemy:state.mines.player;
+  for(let i=mines.length-1;i>=0;i--){
+    const m=mines[i];
+    if(m.c>=ship.c&&m.c<ship.c+ship.w&&m.r>=ship.r&&m.r<ship.r+ship.h){
+      damageShip(ship,3,false);
+      mines.splice(i,1);
+      addLog(`${ship.name}이 기뢰에 피격! -3`,'attack');
+    }
+  }
+}
+
+// ==================== DAMAGE ====================
+function damageShip(ship,dmg,playerAttacking){
+  ship.hp=Math.max(0,ship.hp-dmg);
+  ship.blink=18;
+  const blinkInterval=setInterval(()=>{
+    ship.blink--;
+    if(ship.blink<=0){clearInterval(blinkInterval);ship.blink=0;}
+    draw();
+  },60);
+
+  if(ship.hp<=0){
+    setTimeout(()=>{
+      ship.alive=false;
+      addLog(`${ship.name} 격침!`,'destroy');
+      checkWin();
+      updateSidebars(); draw();
+    },1100);
+  }
+}
+
+function checkWin(){
+  const playerAlive=state.ships.player.filter(s=>s.alive).length;
+  const enemyAlive=state.ships.enemy.filter(s=>s.alive).length;
+  if(enemyAlive===0) showResult(true);
+  else if(playerAlive===0) showResult(false);
+}
+
+function showResult(win){
+  const ov=document.getElementById('overlay');
+  const title=document.getElementById('overlayTitle');
+  const sub=document.getElementById('overlaySub');
+  title.textContent=win?'승리!':'패배';
+  title.className='overlay-title '+(win?'win':'lose');
+  sub.textContent=win?'모든 적 군함을 격침했습니다!':'아군 함대가 전멸했습니다.';
+  ov.classList.add('show');
+}
+
+// ==================== ENEMY AI ====================
+function enemyTurn(){
+  updateVisibility();
+  setTimeout(()=>{
+    // Activate up to 2 ships
+    const alive=state.ships.enemy.filter(s=>s.alive);
+    const toActivate=alive.sort(()=>Math.random()-0.5).slice(0,2);
+
+    let delay=0;
+    for(const ship of toActivate){
+      setTimeout(()=>{
+        // 먼저 이동 (공격 가능 여부와 무관하게)
+        const targetsBefore=getAttackTargets(ship);
+        if(targetsBefore.length===0){
+          // 사거리 밖이면 이동 후 재확인
+          enemyMove(ship);
+        }
+        // 이동 후(또는 이동 전에 이미 사거리 내) 공격 가능하면 공격
+        const targets=getAttackTargets(ship);
+        if(targets.length>0){
+          const tgt=targets[Math.floor(Math.random()*targets.length)];
+          damageShip(tgt,ship.attack,false);
+          // 공격한 적 군함이 플레이어에게 공개된 경우만 출처 표시
+          const shipRevealed=isEnemyShipRevealed(ship);
+          if(shipRevealed){
+            addLog(`적 ${ship.name}이 아군 ${tgt.name}에 ${ship.attack} 피해!`,'attack');
+          } else {
+            addLog(`아군 ${tgt.name}이 ${ship.attack} 피해를 받았다!`,'attack');
+          }
+        }
+        updateVisibility();
+        updateSidebars(); draw();
+      }, delay);
+      delay+=600;
+    }
+
+    setTimeout(()=>{
+      state.turn='player';
+      state.activatedShips=[];
+      state.selectedShip=null;
+      state.inspectedEnemyShip=null;
+      addLog('--- 아군 턴 ---','system');
+      updateVisibility();
+      updateSidebars(); draw();
+    }, delay+400);
+  },500);
+}
+
+function enemyMove(ship){
+  // Find nearest player ship
+  let bestTarget=null, bestDist=999;
+  for(const ps of state.ships.player){
+    if(!ps.alive) continue;
+    const d=Math.abs(ps.c-ship.c)+Math.abs(ps.r-ship.r);
+    if(d<bestDist){bestDist=d;bestTarget=ps;}
+  }
+  if(!bestTarget) return;
+
+  let moves=ship.speed;
+  while(moves>0){
+    const dc=Math.sign(bestTarget.c-ship.c);
+    const dr=Math.sign(bestTarget.r-ship.r);
+    let moved=false;
+    if(dc&&canPlaceShip('enemy',ship.c+dc,ship.r,ship.w,ship.h,ship.id)){
+      ship.c+=dc; moves--; moved=true;
+      checkMineTrigger(ship);
+    } else if(dr&&canPlaceShip('enemy',ship.c,ship.r+dr,ship.w,ship.h,ship.id)){
+      ship.r+=dr; moves--; moved=true;
+      checkMineTrigger(ship);
+    } else break;
+    if(!moved) break;
+  }
+}
+
+// ==================== SPECIAL ACTIONS ====================
+function confirmMines(){
+  const s=state.selectedShip;
+  if(!s||!state.mineMode) return;
+  for(const m of state.minePlacements){
+    state.mines.player.push({c:m.c,r:m.r});
+    s.minesLeft--;
+  }
+  addLog(`기뢰 ${state.minePlacements.length}개 설치`,'system');
+  state.minePlacements=[];
+  state.mineMode=false;
+  updateSidebars(); draw();
+}
+
+function confirmCarrier(){
+  const s=state.selectedShip;
+  if(!s||!state.carrierMode||state.carrierTargets.length===0) return;
+  for(const id of state.carrierTargets){
+    const t=state.ships.enemy.find(e=>e.id===id);
+    if(t){damageShip(t,4,true);addLog(`함재기: ${t.name}에 4 피해!`,'attack');}
+  }
+  s.carrierLeft--;
+  s.attacked=true;
+  state.carrierTargets=[];
+  state.carrierMode=false;
+  updateSidebars(); draw();
+}
+
+// ==================== LOG ====================
+function addLog(msg,type=''){
+  state.log.unshift({msg,type});
+  if(state.log.length>50) state.log.pop();
+}
+
+// ==================== SIDEBARS ====================
+function updateSidebars(){
+  updateLeftSidebar();
+  updateRightSidebar();
+}
+
+function updateLeftSidebar(){
+  const sb=document.getElementById('leftSidebar');
+  sb.innerHTML=`<div class="sidebar-title">COMMAND</div>`;
+
+  if(state.phase===1){
+    sb.innerHTML+=`<div class="phase-badge">1단계: 군함 배치</div>`;
+    // Ship list to place
+    sb.innerHTML+=`<div style="font-size:12px;color:rgba(200,224,244,0.4);margin:4px 0;">알파벳 키 또는 클릭으로 선택 | R: 회전</div>`;
+
+    for(const def of SHIP_DEFS){
+      const placed=state.ships.player.filter(s=>s.type===def.type).length;
+      const remaining=def.count-placed;
+      const depleted=remaining<=0;
+      const selected=state.placingShipDef===def;
+      sb.innerHTML+=`
+        <div class="ship-item ${depleted?'depleted':''} ${selected?'selected':''}" onclick="selectShipToDeploy('${def.type}')">
+          <div class="ship-letter" style="color:${SHIP_COLORS[def.type]}">${def.type}</div>
+          <div class="ship-info">
+            <div class="ship-name">${def.name}</div>
+            <div class="ship-count">${placed}/${def.count} 배치 | ${def.w}×${def.h}</div>
+          </div>
+          ${def.special?`<div class="ship-badge">특수</div>`:''}
+        </div>`;
+    }
+
+    const allPlaced=SHIP_DEFS.every(d=>state.ships.player.filter(s=>s.type===d.type).length===d.count);
+    sb.innerHTML+=`<button class="end-turn-btn" ${allPlaced?'':'disabled'} onclick="startBattle()" style="margin-top:auto">⚔ 전투 시작</button>`;
+  } else {
+    // Battle phase
+    sb.innerHTML+=`<div class="phase-badge">2단계: 전투</div>`;
+    sb.innerHTML+=`
+      <div class="turn-info">
+        <div class="turn-label">현재 턴</div>
+        <div class="turn-player">${state.turn==='player'?'아군':'적군'}</div>
+      </div>`;
+
+    // Fleet status
+    sb.innerHTML+=`<div class="sidebar-title" style="margin-top:4px">함대 현황</div>`;
+    sb.innerHTML+=`<div class="fleet-count">`;
+    for(const def of SHIP_DEFS){
+      const alive=state.ships.player.filter(s=>s.type===def.type&&s.alive).length;
+      const total=def.count;
+      if(total>0) sb.innerHTML+=`<div class="fleet-chip"><span class="cl">${def.type}</span>${alive}/${total}</div>`;
+    }
+    sb.innerHTML+=`</div>`;
+
+    // Activated ships
+    if(state.activatedShips.length>0){
+      sb.innerHTML+=`<div class="sidebar-title" style="margin-top:4px">활성 군함</div><div class="activated-ships">`;
+      for(const id of state.activatedShips){
+        const s=state.ships.player.find(s=>s.id===id);
+        if(s) sb.innerHTML+=`<div class="activated-chip"><span>${s.name}</span><span style="color:${s.speedLeft>0?'#00ff88':'#ff3355'}">${s.speedLeft}/${s.speed}</span></div>`;
+      }
+      sb.innerHTML+=`</div>`;
+    }
+
+    // Log
+    sb.innerHTML+=`<div class="sidebar-title" style="margin-top:4px">전투 로그</div>`;
+    sb.innerHTML+=`<div class="log-panel">`;
+    for(const l of state.log.slice(0,15)){
+      sb.innerHTML+=`<div class="log-entry ${l.type}">${l.msg}</div>`;
+    }
+    sb.innerHTML+=`</div>`;
+
+    if(state.turn==='player'){
+      sb.innerHTML+=`<button class="end-turn-btn" onclick="endPlayerTurn()" style="margin-top:auto">턴 종료 →</button>`;
+    }
+  }
+}
+
+function updateRightSidebar(){
+  const sb=document.getElementById('rightSidebar');
+  sb.innerHTML=`<div class="sidebar-title">STATUS</div>`;
+  sb.innerHTML+=`<button class="reset-btn" onclick="resetGame()">⟳ 게임 초기화</button>`;
+
+  // ── 스캔 횟수 (2단계 항상 표시) ──
+  if(state.phase===2){
+    const scanColor = state.scanScansLeft>0 ? 'var(--green)' : 'rgba(200,224,244,0.3)';
+    sb.innerHTML+=`
+      <div class="selected-ship-panel" style="border-color:rgba(100,255,180,0.25);background:rgba(100,255,180,0.04);">
+        <div class="stat-row">
+          <span class="stat-label">📡 스캔</span>
+          <span class="stat-val" style="color:${scanColor}">${state.scanScansLeft}/2</span>
+        </div>
+        ${state.turn==='player'&&state.scanScansLeft>0 ? `
+        <button class="action-btn ${state.scanMode?'active':''}" style="border-color:rgba(100,255,180,0.4);color:#64ffb4;margin-top:6px;"
+          onclick="toggleScanMode()">I — 스캔 ${state.scanMode?'[ON]':'[OFF]'}</button>
+        ${state.scanMode ? `<div style="font-size:12px;padding:4px 6px;background:rgba(100,255,180,0.06);border:1px solid rgba(100,255,180,0.2);color:#64ffb4;line-height:1.6;margin-top:4px;">
+          ${state.scanSelection?'✓ 위치 선택됨<br>':'맵 클릭으로 위치 선택<br>'}
+          <span style="color:rgba(200,224,244,0.4);">I키로 확정/취소</span>
+        </div>` : ''}
+        ` : ''}
+      </div>`; 
+  }
+
+  // ── 아군 군함 정보 ──
+  if(!state.selectedShip||!state.selectedShip.alive){
+    if(state.phase===2){
+      sb.innerHTML+=`<div style="font-size:12px;color:rgba(200,224,244,0.3);text-align:center;margin-top:20px;">군함을 클릭해<br>선택하세요</div>`;
+      const enemyAlive=state.ships.enemy.filter(s=>s.alive).length;
+      sb.innerHTML+=`<div class="selected-ship-panel" style="margin-top:auto">
+        <div class="stat-row"><span class="stat-label">적 잔여</span><span class="stat-val">${enemyAlive}척</span></div>
+        <div class="stat-row"><span class="stat-label">아군 잔여</span><span class="stat-val">${state.ships.player.filter(s=>s.alive).length}척</span></div>
+      </div>`;
+    }
+  } else {
+    const s=state.selectedShip;
+    const isActivated=state.activatedShips.includes(s.id);
+
+    sb.innerHTML+=`
+      <div class="selected-ship-panel">
+        <div style="font-family:Orbitron;font-size:16px;color:${SHIP_COLORS[s.type]};margin-bottom:6px;">${s.type} — ${s.name}</div>
+        <div class="stat-row"><span class="stat-label">이동력</span><span class="stat-val">${isActivated?s.speedLeft:s.speed}/${s.speed}</span></div>
+        <div class="stat-row"><span class="stat-label">공격력</span><span class="stat-val">${s.attack}</span></div>
+        <div class="stat-row"><span class="stat-label">레이더</span><span class="stat-val">${s.radar}</span></div>
+        <div class="stat-row"><span class="stat-label">사거리</span><span class="stat-val">${s.range}</span></div>
+        <div class="stat-row"><span class="stat-label">내구성</span><span class="stat-val">${s.hp}/${s.maxHp}</span></div>
+        <div class="hp-bar"><div class="hp-fill" style="width:${(s.hp/s.maxHp)*100}%;background:${s.hp/s.maxHp>0.5?'#00ff88':s.hp/s.maxHp>0.25?'#ffaa00':'#ff3355'}"></div></div>
+      </div>`;
+
+    if(state.phase===2&&state.turn==='player'&&isActivated){
+      if(!s.attacked){
+        sb.innerHTML+=`<button class="action-btn ${state.attackMode?'active':''}" onclick="toggleAttack()">T — 공격 ${state.attackMode?'[ON]':'[OFF]'}</button>`;
+      }
+      if(s.special==='mine'&&s.minesLeft>0){
+        sb.innerHTML+=`<div class="stat-row" style="margin-top:4px"><span class="stat-label">기뢰</span><span class="stat-val">${s.minesLeft}/10</span></div>`;
+        sb.innerHTML+=`<button class="action-btn ${state.mineMode?'active':''}" onclick="toggleMine()">S — 기뢰 설치 ${state.mineMode?'[ON]':'[OFF]'}</button>`;
+        if(state.mineMode){
+          sb.innerHTML+=`<div style="font-size:12px;padding:5px 6px;background:rgba(255,165,0,0.06);border:1px solid rgba(255,165,0,0.2);color:#ffa500;line-height:1.6;">
+            선택: ${state.minePlacements.length}/4칸<br>
+            <span style="color:rgba(200,224,244,0.4);">인접 빈 칸 클릭으로 선택/해제<br>S키 또는 버튼으로 설치</span>
+          </div>`;
+        }
+      }
+      if(s.special==='carrier'&&s.carrierLeft>0){
+        sb.innerHTML+=`<div class="stat-row" style="margin-top:4px"><span class="stat-label">함재기</span><span class="stat-val">${s.carrierLeft}/2</span></div>`;
+        sb.innerHTML+=`<button class="action-btn ${state.carrierMode?'active':''}" onclick="toggleCarrier()">S — 함재기 이륙 ${state.carrierMode?'[ON]':'[OFF]'}</button>`;
+        if(state.carrierMode){
+          sb.innerHTML+=`<div style="font-size:12px;padding:5px 6px;background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.2);color:var(--accent);line-height:1.6;">
+            선택: ${state.carrierTargets.length}/3척<br>
+            <span style="color:rgba(200,224,244,0.4);">적 군함 클릭으로 선택/해제<br>S키 또는 버튼으로 발사</span>
+          </div>`;
+        }
+      }
+      sb.innerHTML+=`<button class="action-btn" onclick="rotateSelected()">R — 회전 (이동력 -2)</button>`;
+    }
+
+    if(state.phase===1&&s.owner==='player'){
+      sb.innerHTML+=`<button class="action-btn" onclick="removeShip('${s.id}')">✕ 제거</button>`;
+    }
+  }
+
+  // ── 적 군함 정보 (inspectedEnemyShip) ──
+  const ie=state.inspectedEnemyShip;
+  if(ie&&ie.alive&&state.phase===2){
+    const hpR=ie.hp/ie.maxHp;
+    const hpC=hpR>0.5?'#00ff88':hpR>0.25?'#ffaa00':'#ff3355';
+    const specLabel={mine:'기뢰 설치',carrier:'함재기 이륙',sub:'잠수함'}[ie.special]||ie.special;
+    sb.innerHTML+=`
+      <div style="font-size:11px;letter-spacing:2px;color:var(--red);text-align:center;
+                  padding:4px;background:rgba(255,51,85,0.08);
+                  border:1px solid rgba(255,51,85,0.25);margin-top:8px;margin-bottom:2px;">
+        ⚠ 적 군함 정보
+      </div>
+      <div class="selected-ship-panel" style="border-color:rgba(255,51,85,0.35);">
+        <div style="font-family:Orbitron;font-size:15px;color:${SHIP_COLORS[ie.type]};margin-bottom:6px;">
+          ${ie.type} — ${ie.name}
+        </div>
+        <div class="stat-row"><span class="stat-label">이동력</span><span class="stat-val" style="color:rgba(200,224,244,0.55)">${ie.speed}</span></div>
+        <div class="stat-row"><span class="stat-label">공격력</span><span class="stat-val" style="color:rgba(200,224,244,0.55)">${ie.attack}</span></div>
+        <div class="stat-row"><span class="stat-label">레이더</span><span class="stat-val" style="color:rgba(200,224,244,0.55)">${ie.radar}</span></div>
+        <div class="stat-row"><span class="stat-label">사거리</span><span class="stat-val" style="color:rgba(200,224,244,0.55)">${ie.range}</span></div>
+        <div class="stat-row">
+          <span class="stat-label">내구성</span>
+          <span class="stat-val" style="color:${hpC}">${ie.hp}/${ie.maxHp}</span>
+        </div>
+        <div class="hp-bar" style="margin-top:4px;">
+          <div class="hp-fill" style="width:${hpR*100}%;background:${hpC};"></div>
+        </div>
+        ${ie.special?`<div style="margin-top:6px;font-size:11px;padding:3px 6px;
+          background:rgba(255,107,53,0.1);border:1px solid rgba(255,107,53,0.3);
+          color:var(--accent2);">★ 특수: ${specLabel}</div>`:''}
+      </div>`;
+  }
+}
+
+// ==================== UI ACTIONS ====================
+function selectShipToDeploy(type){
+  const def=SHIP_DEFS.find(d=>d.type===type);
+  if(!def) return;
+  const placed=state.ships.player.filter(s=>s.type===type).length;
+  if(placed>=def.count) return;
+  state.placingShipDef=def;
+  draw();
+  updateSidebars();
+}
+
+function removeShip(id){
+  state.ships.player=state.ships.player.filter(s=>s.id!==id);
+  state.selectedShip=null;
+  updateSidebars(); draw();
+}
+
+function toggleAttack(){
+  if(!state.selectedShip||state.selectedShip.attacked) return;
+  state.attackMode=!state.attackMode;
+  state.mineMode=false; state.carrierMode=false;
+  draw(); updateSidebars();
+}
+function toggleMine(){
+  const s=state.selectedShip;
+  if(!s||!state.activatedShips.includes(s.id)) return;
+
+  if(state.mineMode){
+    // 모드 종료: 선택된 위치에 기뢰 설치
+    state.mineMode=false;
+    if(state.minePlacements.length>0){
+      for(const m of state.minePlacements){
+        state.mines.player.push({c:m.c,r:m.r});
+        s.minesLeft--;
+      }
+      addLog(`기뢰 ${state.minePlacements.length}개 설치 완료`,'system');
+    } else {
+      addLog('기뢰 설치 취소','system');
+    }
+    state.minePlacements=[];
+  } else {
+    // 모드 진입
+    if(s.special!=='mine'||s.minesLeft<=0) return;
+    state.mineMode=true;
+    state.attackMode=false;
+    state.carrierMode=false;
+    addLog('기뢰 모드: 2칸 이내 빈 칸 최대 4곳 선택 후 S키/버튼으로 설치','system');
+  }
+  draw(); updateSidebars();
+}
+function toggleCarrier(){
+  const s=state.selectedShip;
+  if(!s||!state.activatedShips.includes(s.id)) return;
+
+  if(state.carrierMode){
+    // 모드 종료: 선택된 타겟에 함재기 발사
+    state.carrierMode=false;
+    if(state.carrierTargets.length>0){
+      for(const id of state.carrierTargets){
+        const t=state.ships.enemy.find(e=>e.id===id);
+        if(t){damageShip(t,4,true);addLog(`함재기: ${t.name}에 4 피해!`,'attack');}
+      }
+      s.carrierLeft--;
+      s.attacked=true;
+      addLog(`함재기 출격 완료 (${state.carrierTargets.length}척 공격)`,'system');
+    } else {
+      addLog('함재기 출격 취소','system');
+    }
+    state.carrierTargets=[];
+  } else {
+    // 모드 진입
+    if(s.special!=='carrier'||s.carrierLeft<=0) return;
+    state.carrierMode=true;
+    state.attackMode=false;
+    state.mineMode=false;
+    addLog('함재기 모드: 적 군함 최대 3척 선택 후 S키/버튼으로 발사','system');
+  }
+  draw(); updateSidebars();
+}
+
+function toggleScanMode(){
+  // I키와 동일한 동작을 버튼에서도 호출
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}));
+}
+
+function rotateSelected(){
+  const s=state.selectedShip;
+  if(!s||!state.activatedShips.includes(s.id)) return;
+  if(s.speedLeft<2){addLog('이동력 부족! (회전 불가)','system');return;}
+  const newW=s.h,newH=s.w;
+  if(canPlaceShip(s.owner,s.c,s.r,newW,newH,s.id,false)){
+    s.w=newW; s.h=newH; s.rotated=!s.rotated; s.speedLeft-=2;
+    addLog(`${s.name} 회전 (이동력 -2)`,'system');
+  } else addLog('회전 불가!','system');
+  updateSidebars(); draw();
+}
+
+function startBattle(){
+  const allPlaced=SHIP_DEFS.every(d=>state.ships.player.filter(s=>s.type===d.type).length===d.count);
+  if(!allPlaced) return;
+  state.phase=2;
+  // Random first turn
+  state.turn=Math.random()<0.5?'player':'enemy';
+  addLog(`전투 시작! ${state.turn==='player'?'아군':'적군'} 선공`,'system');
+  updateVisibility();
+  updateSidebars(); draw();
+  if(state.turn==='enemy') setTimeout(enemyTurn,1000);
+}
+
+function endPlayerTurn(){
+  state.turn='enemy';
+  state.activatedShips=[];
+  state.attackMode=false; state.mineMode=false; state.carrierMode=false;
+  state.minePlacements=[]; state.carrierTargets=[];
+  state.inspectedEnemyShip=null;
+  state.scanMode=false; state.scanSelection=null; state.scannedCells=[];
+  updateSidebars(); draw();
+  setTimeout(enemyTurn,800);
+}
+
+// Init canvas events after DOM ready
+window.addEventListener('load',()=>{
+  canvas=document.getElementById('canvas');
+  setupCanvasEvents();
+});
+</script>
+</body>
+</html>
