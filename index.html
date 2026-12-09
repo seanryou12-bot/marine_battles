@@ -141,7 +141,8 @@
   }
   .ship-item:hover { border-color: var(--accent); background: rgba(0,212,255,0.08); }
   .ship-item.selected { border-color: var(--accent); background: rgba(0,212,255,0.15); box-shadow: 0 0 10px rgba(0,212,255,0.3); }
-  .ship-item.depleted { opacity:0.3; cursor:not-allowed; }
+  .ship-item.depleted { cursor:not-allowed; border-color:rgba(255,255,255,0.05); }
+  .ship-item.depleted > :not(.ship-badge) { opacity:0.3; }
   .ship-letter {
     font-family: 'Orbitron', sans-serif;
     font-size: 20px; font-weight: 900;
@@ -1154,6 +1155,7 @@ function handlePlacementClick(c,r){
     if(s){
       // Pick up the ship — store its def and mark for replacement
       const def=SHIP_DEFS.find(d=>d.type===s.type);
+      state.specialInfoType=null;
       state.selectedShip=s;
       state.placingShipDef=def;
       state.placingRotated=s.w!==def.w; // preserve current rotation state
@@ -1815,6 +1817,7 @@ function selectShipToDeploy(type){
   if(!def) return;
   const placed=state.ships.player.filter(s=>s.type===type).length;
   if(placed>=def.count) return;
+  state.specialInfoType=null;
   state.placingShipDef=def;
   draw();
   updateSidebars();
