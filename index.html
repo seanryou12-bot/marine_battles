@@ -1327,6 +1327,7 @@ document.addEventListener('keydown',e=>{
   }
 
   if(state.turn!=='player') return;
+  if(e.key==='Escape' && state.scanMode){ cancelScan(); return; }
   if(e.key==='Enter'){
     e.preventDefault();
     if(!document.getElementById('overlay').classList.contains('show')) endPlayerTurn();
@@ -1618,6 +1619,18 @@ function updateLeftSidebar(){
         </div>`;
     }
 
+    sb.innerHTML+=`<button class="action-btn" style="margin-top:6px" onclick="randomizeFleet()">🎲 랜덤 배치</button>`;
+    const bm=loadBookmarks();
+    sb.innerHTML+=`<div style="font-size:12px;color:rgba(200,224,244,0.5);margin-top:6px;">🔖 배치 북마크</div>`;
+    for(let i=0;i<3;i++){
+      const has=!!bm[i];
+      sb.innerHTML+=`
+        <div style="display:flex;gap:4px;align-items:center;margin-top:3px;">
+          <span style="font-size:12px;flex:1;color:${has?'var(--text)':'rgba(200,224,244,0.3)'}">${i+1}번 ${has?`(${bm[i].length}척)`:'(비어 있음)'}</span>
+          <button class="action-btn" style="width:auto;margin:0;padding:3px 8px;font-size:12px" onclick="saveBookmark(${i})">저장</button>
+          <button class="action-btn" style="width:auto;margin:0;padding:3px 8px;font-size:12px;${has?'':'opacity:0.35;cursor:not-allowed'}" onclick="loadBookmark(${i})">불러오기</button>
+        </div>`;
+    }
     const infoDef=SHIP_DEFS.find(d=>d.type===state.specialInfoType);
     if(infoDef && infoDef.special){
       sb.innerHTML+=`<div style="font-size:12px;color:rgba(200,224,244,0.7);margin-top:6px;">${infoDef.type} — ${infoDef.name}</div>`+specialInfoHTML(infoDef.special);
@@ -1689,10 +1702,11 @@ function updateRightSidebar(){
         </div>
         ${state.turn==='player'&&state.scanScansLeft>0 ? `
         <button class="action-btn ${state.scanMode?'active':''}" style="border-color:rgba(100,255,180,0.4);color:#64ffb4;margin-top:6px;"
-          onclick="toggleScanMode()">I — 스캔 ${state.scanMode?'[ON]':'[OFF]'}</button>
+          onclick="toggleScanMode()">${state.scanMode?'✕ 스캔 취소 (Esc)':'I — 스캔 [OFF]'}</button>
+        ${state.scanMode&&state.scanSelection?`<button class="action-btn" style="border-color:rgba(100,255,180,0.6);color:#64ffb4;margin-top:4px;" onclick="confirmScan()">✓ 스캔 확정 (I)</button>`:''}
         ${state.scanMode ? `<div style="font-size:12px;padding:4px 6px;background:rgba(100,255,180,0.06);border:1px solid rgba(100,255,180,0.2);color:#64ffb4;line-height:1.6;margin-top:4px;">
           ${state.scanSelection?'✓ 위치 선택됨<br>':'맵 클릭으로 위치 선택<br>'}
-          <span style="color:rgba(200,224,244,0.4);">I키로 확정/취소</span>
+          <span style="color:rgba(200,224,244,0.4);">I키: 확정 | Esc/버튼: 취소</span>
         </div>` : ''}
         ` : ''}
       </div>`; 
@@ -1893,8 +1907,83 @@ function toggleCarrier(){
 }
 
 function toggleScanMode(){
-  // I키와 동일한 동작을 버튼에서도 호출
+  // 스캔 모드가 켜져 있으면 버튼은 '취소', 꺼져 있으면 I키와 동일하게 모드 진입
+  if(state.scanMode){ cancelScan(); return; }
   document.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}));
+}
+function confirmScan(){
+  // I키와 동일: 선택된 3×3 구역 스캔 확정
+  if(state.scanMode) document.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}));
+}
+function cancelScan(){
+  if(!state.scanMode) return;
+  state.scanMode=false; state.scanSelection=null;
+  addLog('스캔 취소','system');
+  updateSidebars(); draw();
+}
+
+// ==================== 랜덤 배치 / 북마크 ====================
+function randomizeFleet(){
+  if(state.phase!==1) return;
+  for(let attempt=0;attempt<30;attempt++){
+    state.ships.player=[];
+    let ok=true;
+    outer:
+    for(const def of SHIP_DEFS){
+      for(let i=0;i<def.count;i++){
+        let placed=false;
+        for(let t=0;t<300&&!placed;t++){
+          const rot=Math.random()<0.5;
+          const sw=rot?def.h:def.w, sh=rot?def.w:def.h;
+          const c=Math.floor(Math.random()*(COLS-sw+1));
+          const r=ZONE.player.start+Math.floor(Math.random()*(ROWS-ZONE.player.start-sh+1));
+          if(canPlaceShip('player',c,r,sw,sh,null,true)){
+            state.ships.player.push(createShip(def,'player',c,r,sw,sh,rot));
+            placed=true;
+          }
+        }
+        if(!placed){ ok=false; break outer; }
+      }
+    }
+    if(ok) break;
+  }
+  state.placingShipDef=null; state.selectedShip=null;
+  state.replacingShipId=null; state.placingRotated=false;
+  addLog('랜덤 배치 완료','system');
+  updateSidebars(); draw();
+}
+
+function loadBookmarks(){
+  try{
+    const b=JSON.parse(localStorage.getItem('marineBattlesBookmarks')||'[]');
+    return Array.isArray(b)?b:[];
+  }catch(e){ return []; }
+}
+function saveBookmark(i){
+  if(state.phase!==1) return;
+  if(state.ships.player.length===0){ addLog('배치된 군함이 없습니다','system'); updateSidebars(); return; }
+  const b=loadBookmarks();
+  b[i]=state.ships.player.map(s=>({type:s.type,c:s.c,r:s.r,w:s.w,h:s.h,rotated:s.rotated}));
+  try{ localStorage.setItem('marineBattlesBookmarks',JSON.stringify(b)); }
+  catch(e){ addLog('북마크를 저장할 수 없습니다','system'); }
+  addLog(`배치를 북마크 ${i+1}번에 저장`,'system');
+  updateSidebars();
+}
+function loadBookmark(i){
+  if(state.phase!==1) return;
+  const saved=loadBookmarks()[i];
+  if(!saved) return;
+  state.ships.player=[];
+  for(const e of saved){
+    const def=SHIP_DEFS.find(d=>d.type===e.type);
+    if(!def) continue;
+    if(!canPlaceShip('player',e.c,e.r,e.w,e.h,null,true)) continue; // 섬 등과 겹치면 건너뜀
+    state.ships.player.push(createShip(def,'player',e.c,e.r,e.w,e.h,e.rotated));
+  }
+  state.placingShipDef=null; state.selectedShip=null;
+  state.replacingShipId=null; state.placingRotated=false;
+  addLog(`북마크 ${i+1}번 배치 불러옴`,'system');
+  updateSidebars(); draw();
 }
 
 function rotateSelected(){
