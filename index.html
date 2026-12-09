@@ -1302,7 +1302,25 @@ document.addEventListener('keydown',e=>{
       state.replacingShipId=null; state.placingRotated=false;
       updateSidebars(); draw();
     }
-    if(e.key==='Enter'){ e.preventDefault(); startBattle(); }
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const ps=state.selectedShip;
+      if(ps && state.replacingShipId && ps.id===state.replacingShipId){
+        // 집어 든 군함의 현재 위치(와 회전)를 확정
+        const def=state.placingShipDef;
+        const sw=state.placingRotated?def.h:def.w, sh=state.placingRotated?def.w:def.h;
+        if(sw!==ps.w||sh!==ps.h){
+          if(canPlaceShip('player',ps.c,ps.r,sw,sh,ps.id,true)){ ps.w=sw; ps.h=sh; ps.rotated=state.placingRotated; }
+          else { addLog('회전 불가: 공간이 부족합니다','system'); updateSidebars(); draw(); return; }
+        }
+        state.placingShipDef=null; state.selectedShip=null;
+        state.replacingShipId=null; state.placingRotated=false;
+        addLog(`${ps.name} 위치 확정`,'system');
+        updateSidebars(); draw();
+      } else {
+        startBattle();
+      }
+    }
     return;
   }
 
