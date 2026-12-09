@@ -1330,7 +1330,12 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && state.scanMode){ cancelScan(); return; }
   if(e.key==='Enter'){
     e.preventDefault();
-    if(!document.getElementById('overlay').classList.contains('show')) endPlayerTurn();
+    if(document.getElementById('overlay').classList.contains('show')) return;
+    // 스킬 모드 중에는 Enter가 스킬 발동(확정)이며, 턴은 넘기지 않음
+    if(state.scanMode){ if(state.scanSelection) confirmScan(); return; }
+    if(state.mineMode){ if(state.minePlacements.length>0) toggleMine(); return; }
+    if(state.carrierMode){ if(state.carrierTargets.length>0) toggleCarrier(); return; }
+    endPlayerTurn();
     return;
   }
 
@@ -1706,7 +1711,7 @@ function updateRightSidebar(){
         ${state.scanMode&&state.scanSelection?`<button class="action-btn" style="border-color:rgba(100,255,180,0.6);color:#64ffb4;margin-top:4px;" onclick="confirmScan()">✓ 스캔 확정 (I)</button>`:''}
         ${state.scanMode ? `<div style="font-size:12px;padding:4px 6px;background:rgba(100,255,180,0.06);border:1px solid rgba(100,255,180,0.2);color:#64ffb4;line-height:1.6;margin-top:4px;">
           ${state.scanSelection?'✓ 위치 선택됨<br>':'맵 클릭으로 위치 선택<br>'}
-          <span style="color:rgba(200,224,244,0.4);">I키: 확정 | Esc/버튼: 취소</span>
+          <span style="color:rgba(200,224,244,0.4);">I키·Enter: 확정 | Esc/버튼: 취소</span>
         </div>` : ''}
         ` : ''}
       </div>`; 
@@ -1765,7 +1770,7 @@ function updateRightSidebar(){
         if(state.mineMode){
           sb.innerHTML+=`<div style="font-size:12px;padding:5px 6px;background:rgba(255,165,0,0.06);border:1px solid rgba(255,165,0,0.2);color:#ffa500;line-height:1.6;">
             선택: ${state.minePlacements.length}/4칸<br>
-            <span style="color:rgba(200,224,244,0.4);">인접 빈 칸 클릭으로 선택/해제<br>S키 또는 버튼으로 설치</span>
+            <span style="color:rgba(200,224,244,0.4);">인접 빈 칸 클릭으로 선택/해제<br>S키·Enter 또는 버튼으로 설치</span>
           </div>`;
         }
       }
@@ -1775,7 +1780,7 @@ function updateRightSidebar(){
         if(state.carrierMode){
           sb.innerHTML+=`<div style="font-size:12px;padding:5px 6px;background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.2);color:var(--accent);line-height:1.6;">
             선택: ${state.carrierTargets.length}/3척<br>
-            <span style="color:rgba(200,224,244,0.4);">적 군함 클릭으로 선택/해제<br>S키 또는 버튼으로 발사</span>
+            <span style="color:rgba(200,224,244,0.4);">적 군함 클릭으로 선택/해제<br>S키·Enter 또는 버튼으로 발사</span>
           </div>`;
         }
       }
