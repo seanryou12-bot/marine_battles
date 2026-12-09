@@ -999,7 +999,7 @@ function draw(){
   }
 
   // Scan: hover 3×3 preview
-  if(state.phase===2 && state.scanMode && state.mouseCol>=0){
+  if(state.phase===2 && state.scanMode && (state.mouseCol>=0 || state.scanSelection!==null)){
     const mc=state.mouseCol, mr=state.mouseRow;
     const hasSelection = state.scanSelection!==null;
     const dc0 = hasSelection ? state.scanSelection.c-1 : mc-1;
