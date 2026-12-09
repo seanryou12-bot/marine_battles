@@ -549,7 +549,10 @@ function isVisible(c,r){
 }
 function isEnemyShipRevealed(ship){
   if(ship.special==='sub'){
-    // 잠수함은 아군 함선과 경계가 직접 맞닿을 때(gap=0)만 공개
+    // 잠수함은 스캔된 칸에 있거나, 아군 함선과 경계가 직접 맞닿을 때(gap=0)만 공개
+    for(let dc=0;dc<ship.w;dc++) for(let dr=0;dr<ship.h;dr++){
+      if(state.scannedCells.some(sc=>sc.c===ship.c+dc&&sc.r===ship.r+dr)) return true;
+    }
     for(const ps of state.ships.player){
       if(!ps.alive) continue;
       const gapC = Math.max(0, Math.max(ship.c, ps.c) - Math.min(ship.c+ship.w, ps.c+ps.w));
@@ -1126,6 +1129,13 @@ document.addEventListener('keydown',e=>{
     const keyUp=e.key.toUpperCase();
     if(shipKeys.includes(keyUp)){ selectShipToDeploy(keyUp); return; }
     if(e.key==='r'||e.key==='R'){ state.placingRotated=!state.placingRotated; draw(); }
+    if(e.key==='Escape'){
+      // 선택 해제 (이동 중이던 군함은 원래 자리에 그대로 유지)
+      state.placingShipDef=null; state.selectedShip=null;
+      state.replacingShipId=null; state.placingRotated=false;
+      updateSidebars(); draw();
+    }
+    if(e.key==='Enter'){ e.preventDefault(); startBattle(); }
     return;
   }
 
@@ -1417,7 +1427,7 @@ function updateLeftSidebar(){
     }
 
     const allPlaced=SHIP_DEFS.every(d=>state.ships.player.filter(s=>s.type===d.type).length===d.count);
-    sb.innerHTML+=`<button class="end-turn-btn" ${allPlaced?'':'disabled'} onclick="startBattle()" style="margin-top:auto">⚔ 전투 시작</button>`;
+    sb.innerHTML+=`<button class="end-turn-btn" ${allPlaced?'':'disabled'} onclick="startBattle()" style="margin-top:auto">⚔ 전투 시작 (Enter)</button>`;
   } else {
     // Battle phase
     sb.innerHTML+=`<div class="phase-badge">2단계: 전투</div>`;
@@ -1486,6 +1496,24 @@ function updateRightSidebar(){
       </div>`; 
   }
 
+  // ── 1단계: 선택한 군함 정보 ──
+  if(state.phase===1 && state.placingShipDef && !state.selectedShip){
+    const d=state.placingShipDef;
+    const specLabel={mine:'기뢰 설치',carrier:'함재기 이륙',sub:'잠수함'}[d.special]||d.special;
+    sb.innerHTML+=`
+      <div class="selected-ship-panel">
+        <div style="font-family:Orbitron;font-size:16px;color:${SHIP_COLORS[d.type]};margin-bottom:6px;">${d.type} — ${d.name}</div>
+        <div class="stat-row"><span class="stat-label">크기</span><span class="stat-val">${d.w}×${d.h}</span></div>
+        <div class="stat-row"><span class="stat-label">이동력</span><span class="stat-val">${d.speed}</span></div>
+        <div class="stat-row"><span class="stat-label">공격력</span><span class="stat-val">${d.attack}</span></div>
+        <div class="stat-row"><span class="stat-label">레이더</span><span class="stat-val">${d.radar}</span></div>
+        <div class="stat-row"><span class="stat-label">사거리</span><span class="stat-val">${d.range}</span></div>
+        <div class="stat-row"><span class="stat-label">내구성</span><span class="stat-val">${d.hp}</span></div>
+        ${d.special?`<div style="margin-top:6px;font-size:11px;padding:3px 6px;background:rgba(255,107,53,0.1);border:1px solid rgba(255,107,53,0.3);color:var(--accent2);">★ 특수: ${specLabel}</div>`:''}
+        <div style="margin-top:6px;font-size:11px;color:rgba(200,224,244,0.4);">ESC: 선택 해제</div>
+      </div>`;
+  }
+
   // ── 아군 군함 정보 ──
   if(!state.selectedShip||!state.selectedShip.alive){
     if(state.phase===2){
@@ -1545,7 +1573,7 @@ function updateRightSidebar(){
 
   // ── 적 군함 정보 (inspectedEnemyShip) ──
   const ie=state.inspectedEnemyShip;
-  if(ie&&ie.alive&&state.phase===2){
+  if(ie&&ie.alive&&state.phase===2&&isEnemyShipRevealed(ie)){
     const hpR=ie.hp/ie.maxHp;
     const hpC=hpR>0.5?'#00ff88':hpR>0.25?'#ffaa00':'#ff3355';
     const specLabel={mine:'기뢰 설치',carrier:'함재기 이륙',sub:'잠수함'}[ie.special]||ie.special;
@@ -1675,6 +1703,7 @@ function rotateSelected(){
 }
 
 function startBattle(){
+  if(state.phase!==1) return;
   const allPlaced=SHIP_DEFS.every(d=>state.ships.player.filter(s=>s.type===d.type).length===d.count);
   if(!allPlaced) return;
   state.phase=2;
