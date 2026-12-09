@@ -273,6 +273,39 @@
     background:rgba(0,0,0,0.3);
   }
 
+  .rules-btn {
+    margin-top: 4px; padding: 10px 40px;
+    font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700;
+    background: transparent; border: 1px solid rgba(200,224,244,0.4);
+    color: rgba(200,224,244,0.8); cursor: pointer; letter-spacing: 3px;
+    transition: all 0.3s;
+  }
+  .rules-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #rules-modal {
+    display:none; position:fixed; inset:0; z-index:200;
+    background: rgba(2,8,18,0.92); align-items:center; justify-content:center;
+  }
+  #rules-modal.show { display:flex; }
+  .rules-box {
+    width:min(820px,92vw); max-height:88vh; overflow-y:auto;
+    background:#08182e; border:1px solid var(--accent); padding:24px 30px;
+    color:var(--text); font-size:14px; line-height:1.75;
+    box-shadow:0 0 40px rgba(0,212,255,0.25);
+  }
+  .rules-box h2 { font-family:'Orbitron',sans-serif; color:var(--accent); font-size:22px; letter-spacing:3px; margin-bottom:6px; }
+  .rules-box h3 { color:var(--accent2); font-size:15px; margin:18px 0 4px; border-bottom:1px solid rgba(255,107,53,0.3); padding-bottom:2px; }
+  .rules-box ul { margin:4px 0 4px 20px; }
+  .rules-box table { border-collapse:collapse; width:100%; font-size:13px; margin:6px 0; }
+  .rules-box th, .rules-box td { border:1px solid rgba(0,212,255,0.2); padding:3px 8px; text-align:center; }
+  .rules-box th { background:rgba(0,212,255,0.1); color:var(--accent); }
+  .rules-close { display:block; margin:18px auto 0; }
+  .special-info {
+    margin-top:6px; font-size:12px; line-height:1.6; padding:6px 8px;
+    background:rgba(255,107,53,0.08); border:1px solid rgba(255,107,53,0.35); color:var(--text);
+  }
+  .special-info b { color:var(--accent2); }
+  .ship-badge { cursor:pointer; }
+
   /* Scrollbar */
   ::-webkit-scrollbar { width:4px; }
   ::-webkit-scrollbar-track { background:rgba(0,0,0,0.3); }
@@ -289,6 +322,12 @@
   <div class="title-text">MARINE BATTLES</div>
   <div class="title-sub">— 해전 전략 시뮬레이션 —</div>
   <button class="start-btn" onclick="startGame()">게임 시작</button>
+  <button class="rules-btn" onclick="showRules()">게임 규칙</button>
+</div>
+
+<!-- RULES MODAL -->
+<div id="rules-modal" onclick="if(event.target===this)hideRules()">
+  <div class="rules-box" id="rulesBox"></div>
 </div>
 
 <!-- GAME SCREEN -->
@@ -304,7 +343,7 @@
     <!-- MAP -->
     <div id="map-container">
       <canvas id="canvas"></canvas>
-      <div class="hint-bar" id="hintBar">1단계: A/B/C/D/M/F/S키 선택 | 맵 클릭 배치 | R: 회전 &nbsp;|&nbsp; 2단계: 방향키: 이동 | T: 공격 | R: 회전(-2) | S: 특수 | 미행동 함선 클릭으로 교체 가능</div>
+      <div class="hint-bar" id="hintBar">1단계: A/B/C/D/M/F/S키 선택 | 맵 클릭 배치 | R: 회전 | Esc: 해제 | 방향키: 배치된 함선 1칸 이동 | Enter: 전투 시작 &nbsp;|&nbsp; 2단계: 방향키: 이동 | T: 공격 | R: 회전(-2) | S: 특수 | 미행동 함선 클릭으로 교체 가능</div>
     </div>
 
     <!-- RIGHT SIDEBAR -->
@@ -345,6 +384,116 @@ const SHIP_DEFS = [
 
 // Colors per ship type
 const SHIP_COLORS = {A:'#ffd700',B:'#ff9955',C:'#55aaff',D:'#55ffaa',M:'#ff55aa',F:'#ffff55',S:'#aa55ff'};
+
+// Special ability descriptions
+const SPECIAL_INFO = {
+  carrier: {title:'함재기 이륙 (S키)', lines:[
+    '항공모함 전용. 게임 전체에서 <b>2회</b> 사용 가능.',
+    'S키(또는 버튼)로 모드에 진입한 뒤, 발견된 적 군함을 <b>최대 3척</b> 클릭해 선택하고 다시 S키로 발사합니다.',
+    '선택한 각 적 군함에 <b>4 피해</b>. 사용하면 그 턴의 공격 기회를 소모합니다.',
+    '선택 없이 S키를 다시 누르면 취소됩니다.']},
+  mine: {title:'기뢰 설치 (S키)', lines:[
+    '기뢰함 전용. 기뢰를 총 <b>10개</b> 보유.',
+    'S키로 모드에 진입한 뒤, 기뢰함 가장자리에서 <b>1~2칸 이내</b>의 빈 바다(섬·군함 제외)를 <b>한 번에 최대 4곳</b> 클릭하고 다시 S키로 설치합니다.',
+    '적 군함이 기뢰 칸에 들어가면 <b>3 피해</b>를 입고 기뢰는 사라집니다. 기뢰는 내 쪽에서만 보입니다.']},
+  sub: {title:'잠수함 (은폐)', lines:[
+    '레이더 범위 안에 있어도 <b>보이지 않습니다</b>.',
+    '<b>스캔한 칸</b> 위에 있거나 아군 군함과 <b>바로 맞닿아(대각선 포함)</b> 있을 때만 모습을 드러내며, 그때만 공격 대상이 됩니다.',
+    '숨은 적과 부딪히면 이동이 막히고 "접촉! 적 함선 감지" 메시지가 뜹니다.']},
+};
+function specialInfoHTML(sp){
+  const i=SPECIAL_INFO[sp];
+  if(!i) return '';
+  return `<div class="special-info"><b>★ ${i.title}</b><ul style="margin:4px 0 0 16px;">${i.lines.map(l=>`<li>${l}</li>`).join('')}</ul></div>`;
+}
+function toggleSpecialInfo(type){
+  state.specialInfoType = state.specialInfoType===type ? null : type;
+  updateSidebars();
+}
+
+// Rules screen
+function buildRulesHTML(){
+  const rows=SHIP_DEFS.map(d=>`<tr><td style="color:${SHIP_COLORS[d.type]}">${d.type}</td><td>${d.name}</td><td>${d.count}</td><td>${d.w}×${d.h}</td><td>${d.hp}</td><td>${d.attack}</td><td>${d.range}</td><td>${d.radar}</td><td>${d.speed}</td></tr>`).join('');
+  const total=SHIP_DEFS.reduce((a,d)=>a+d.count,0);
+  return `
+  <h2>게임 규칙</h2>
+  <div style="color:rgba(200,224,244,0.6)">배틀쉽 변형 해전 전략 게임. 안개 속에서 적 함대를 찾아 먼저 전멸시키세요.</div>
+
+  <h3>1. 승리 조건</h3>
+  <ul><li>상대 군함을 <b>모두 격침</b>하면 승리, 아군이 전멸하면 패배합니다.</li></ul>
+
+  <h3>2. 맵</h3>
+  <ul>
+    <li>${COLS}×${ROWS} 칸. 위쪽 10줄은 <b>적 진영</b>, 가운데 10줄은 <b>중립 해역</b>, 아래쪽 10줄은 <b>아군 진영</b>입니다.</li>
+    <li>중립 해역에 <b>섬</b>이 3~5개 무작위로 생깁니다. 군함은 섬을 지나갈 수 없습니다.</li>
+    <li>점선이 구역 경계입니다.</li>
+  </ul>
+
+  <h3>3. 군함 (총 ${total}척)</h3>
+  <table>
+    <tr><th>키</th><th>이름</th><th>수</th><th>크기</th><th>내구성</th><th>공격력</th><th>사거리</th><th>레이더</th><th>이동력</th></tr>
+    ${rows}
+  </table>
+  <ul>
+    <li>양 진영 모두 같은 구성의 함대를 가집니다. 적 함대는 적 진영에 무작위로 배치됩니다.</li>
+    <li>내구성이 0이 되면 격침됩니다.</li>
+  </ul>
+
+  <h3>4. 1단계: 군함 배치</h3>
+  <ul>
+    <li>아군 진영(아래 10줄) 안에만 배치할 수 있습니다. 군함끼리, 섬과 겹칠 수 없습니다.</li>
+    <li>A/B/C/D/M/F/S 키 또는 왼쪽 목록 클릭으로 군함을 고르고, 맵을 클릭해 놓습니다. <b>R</b>: 회전, <b>Esc</b>: 선택 해제.</li>
+    <li>이미 놓은 군함을 클릭하면 다시 집어 들 수 있고, <b>방향키</b>로 한 칸씩 옮기거나 다른 곳을 클릭해 재배치할 수 있습니다. "✕ 제거"로 회수할 수도 있습니다.</li>
+    <li>목록의 <b>특수</b> 표시를 누르면 특수 능력 설명이 나옵니다.</li>
+    <li>모두 배치하면 <b>전투 시작</b> 버튼 또는 <b>Enter</b>로 전투를 시작합니다.</li>
+  </ul>
+
+  <h3>5. 2단계: 전투 진행</h3>
+  <ul>
+    <li>선공은 무작위입니다. 아군과 적군이 번갈아 턴을 가집니다.</li>
+    <li>내 턴에는 군함을 클릭해 <b>활성화</b>합니다. 한 턴에 최대 <b>2척</b>까지 활성화할 수 있습니다. 슬롯이 가득 찼을 때, 아직 행동하지 않은 활성 군함은 다른 군함으로 교체할 수 있습니다.</li>
+    <li>활성화된 군함은 매 턴 이동력만큼 움직일 수 있습니다. <b>방향키</b>로 한 칸 이동할 때마다 이동력이 1 줄어듭니다.</li>
+    <li><b>R</b>: 90° 회전 (이동력 2 소모). 공간이 없으면 회전할 수 없습니다.</li>
+    <li><b>T</b>: 공격 모드. 사거리 안의 발견된 적을 클릭하면 공격력만큼 피해를 줍니다. 군함당 턴마다 <b>1번</b> 공격할 수 있습니다.</li>
+    <li>사거리와 레이더 거리는 군함 가장자리에서 측정한 상하좌우 칸 수(맨해튼 거리)입니다.</li>
+    <li>모든 행동을 마치면 <b>턴 종료</b> 버튼을 누릅니다.</li>
+  </ul>
+
+  <h3>6. 안개와 레이더</h3>
+  <ul>
+    <li>전투 중 맵은 안개로 덮여 있고, 아군 군함의 <b>레이더 범위</b> 안만 보입니다. 레이더 범위 안에 들어온 적 군함만 보이고 공격할 수 있습니다.</li>
+    <li>안 보이는 적과 부딪히면 이동이 막히고 접촉 메시지가 나옵니다.</li>
+    <li>보이는 적 군함을 클릭하면 오른쪽에 적 정보가 표시됩니다.</li>
+  </ul>
+
+  <h3>7. 스캔 (I키)</h3>
+  <ul>
+    <li>게임 전체에서 <b>2회</b>. I키 → 맵 클릭으로 3×3 구역 선택 → I키로 확정(선택 없이 I키를 누르면 취소).</li>
+    <li>스캔한 칸은 <b>그 턴 동안</b> 레이더 밖이어도 보이며, 숨어 있는 <b>잠수함</b>도 드러납니다.</li>
+  </ul>
+
+  <h3>8. 특수 군함</h3>
+  <ul>
+    <li><b>항공모함 (함재기)</b>: S키. 게임 중 2회, 발견된 적 최대 3척에 각 4 피해. 그 턴 공격 기회를 소모합니다.</li>
+    <li><b>기뢰함 (기뢰)</b>: S키. 총 10개, 한 번에 최대 4곳(가장자리에서 1~2칸 이내 빈 바다)에 설치. 적이 밟으면 3 피해.</li>
+    <li><b>잠수함 (은폐)</b>: 레이더 범위 안이어도 보이지 않으며, 스캔된 칸에 있거나 아군 군함과 맞닿았을 때만 보입니다.</li>
+  </ul>
+
+  <h3>9. 적 턴</h3>
+  <ul><li>적은 매 턴 무작위 군함 2척을 골라 가까운 아군 쪽으로 이동하고, 사거리 안에 아군이 있으면 공격합니다. 숨은 적이 공격하면 "아군 ○○이 피해를 받았다!"로만 표시됩니다.</li></ul>
+
+  <h3>10. 조작 요약</h3>
+  <ul>
+    <li><b>1단계</b>: 알파벳 키/클릭 선택 · R 회전 · Esc 해제 · 방향키 한 칸 이동 · Enter 전투 시작</li>
+    <li><b>2단계</b>: 클릭 활성화 · 방향키 이동 · T 공격 · R 회전 · S 특수 · I 스캔</li>
+  </ul>
+  <button class="start-btn rules-close" onclick="hideRules()">닫기</button>`;
+}
+function showRules(){
+  document.getElementById('rulesBox').innerHTML=buildRulesHTML();
+  document.getElementById('rules-modal').classList.add('show');
+}
+function hideRules(){ document.getElementById('rules-modal').classList.remove('show'); }
 
 // ==================== STATE ====================
 let state = {
@@ -425,6 +574,7 @@ function initGame() {
     mouseCol:-1, mouseRow:-1,
     replacingShipId:null,
     inspectedEnemyShip:null,
+    specialInfoType:null,
     scanMode:false,
     scanScansLeft:2,
     scanSelection:null,   // {c,r} 선택된 3×3 중심
@@ -1124,7 +1274,24 @@ function handleBattleClick(c,r){
 
 // ==================== KEYBOARD ====================
 document.addEventListener('keydown',e=>{
+  if(document.getElementById('rules-modal').classList.contains('show')){
+    if(e.key==='Escape') hideRules();
+    return;
+  }
+  if(document.getElementById('game-screen').style.display!=='block') return;
   if(state.phase===1){
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+      e.preventDefault();
+      const ps=state.selectedShip;
+      if(!ps||!state.replacingShipId||ps.id!==state.replacingShipId) return;
+      const dc=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+      const dr=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;
+      if(canPlaceShip('player',ps.c+dc,ps.r+dr,ps.w,ps.h,ps.id,true)){
+        ps.c+=dc; ps.r+=dr;
+        updateSidebars(); draw();
+      }
+      return;
+    }
     const shipKeys=['A','B','C','D','M','F','S'];
     const keyUp=e.key.toUpperCase();
     if(shipKeys.includes(keyUp)){ selectShipToDeploy(keyUp); return; }
@@ -1422,10 +1589,14 @@ function updateLeftSidebar(){
             <div class="ship-name">${def.name}</div>
             <div class="ship-count">${placed}/${def.count} 배치 | ${def.w}×${def.h}</div>
           </div>
-          ${def.special?`<div class="ship-badge">특수</div>`:''}
+          ${def.special?`<div class="ship-badge" title="클릭: 특수 능력 설명" onclick="event.stopPropagation();toggleSpecialInfo('${def.type}')">특수</div>`:''}
         </div>`;
     }
 
+    const infoDef=SHIP_DEFS.find(d=>d.type===state.specialInfoType);
+    if(infoDef && infoDef.special){
+      sb.innerHTML+=`<div style="font-size:12px;color:rgba(200,224,244,0.7);margin-top:6px;">${infoDef.type} — ${infoDef.name}</div>`+specialInfoHTML(infoDef.special);
+    }
     const allPlaced=SHIP_DEFS.every(d=>state.ships.player.filter(s=>s.type===d.type).length===d.count);
     sb.innerHTML+=`<button class="end-turn-btn" ${allPlaced?'':'disabled'} onclick="startBattle()" style="margin-top:auto">⚔ 전투 시작 (Enter)</button>`;
   } else {
@@ -1497,7 +1668,7 @@ function updateRightSidebar(){
   }
 
   // ── 1단계: 선택한 군함 정보 ──
-  if(state.phase===1 && state.placingShipDef && !state.selectedShip){
+  if(state.phase===1 && state.placingShipDef){
     const d=state.placingShipDef;
     const specLabel={mine:'기뢰 설치',carrier:'함재기 이륙',sub:'잠수함'}[d.special]||d.special;
     sb.innerHTML+=`
@@ -1509,7 +1680,7 @@ function updateRightSidebar(){
         <div class="stat-row"><span class="stat-label">레이더</span><span class="stat-val">${d.radar}</span></div>
         <div class="stat-row"><span class="stat-label">사거리</span><span class="stat-val">${d.range}</span></div>
         <div class="stat-row"><span class="stat-label">내구성</span><span class="stat-val">${d.hp}</span></div>
-        ${d.special?`<div style="margin-top:6px;font-size:11px;padding:3px 6px;background:rgba(255,107,53,0.1);border:1px solid rgba(255,107,53,0.3);color:var(--accent2);">★ 특수: ${specLabel}</div>`:''}
+        ${d.special?specialInfoHTML(d.special):''}
         <div style="margin-top:6px;font-size:11px;color:rgba(200,224,244,0.4);">ESC: 선택 해제</div>
       </div>`;
   }
@@ -1528,7 +1699,7 @@ function updateRightSidebar(){
     const s=state.selectedShip;
     const isActivated=state.activatedShips.includes(s.id);
 
-    sb.innerHTML+=`
+    if(state.phase!==1) sb.innerHTML+=`
       <div class="selected-ship-panel">
         <div style="font-family:Orbitron;font-size:16px;color:${SHIP_COLORS[s.type]};margin-bottom:6px;">${s.type} — ${s.name}</div>
         <div class="stat-row"><span class="stat-label">이동력</span><span class="stat-val">${isActivated?s.speedLeft:s.speed}/${s.speed}</span></div>
@@ -1566,7 +1737,11 @@ function updateRightSidebar(){
       sb.innerHTML+=`<button class="action-btn" onclick="rotateSelected()">R — 회전 (이동력 -2)</button>`;
     }
 
+    if(state.phase===2 && s.special && (state.mineMode||state.carrierMode||state.specialInfoType===s.type)){
+      sb.innerHTML+=specialInfoHTML(s.special);
+    }
     if(state.phase===1&&s.owner==='player'){
+      sb.innerHTML+=`<div style="font-size:11px;color:rgba(200,224,244,0.4);margin-top:4px;">방향키: 한 칸 이동 | 클릭: 재배치 | R: 회전 | ESC: 해제</div>`;
       sb.innerHTML+=`<button class="action-btn" onclick="removeShip('${s.id}')">✕ 제거</button>`;
     }
   }
