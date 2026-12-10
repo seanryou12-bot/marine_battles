@@ -1661,7 +1661,7 @@ function updateLeftSidebar(){
           <div class="ship-letter" style="color:${SHIP_COLORS[def.type]}">${def.type}</div>
           <div class="ship-info">
             <div class="ship-name">${def.name}</div>
-            <div class="ship-count">${alive}/${total} 생존 | ${def.w}×${def.h}</div>
+            <div class="ship-count">${alive}/${total} 생존 | ${def.w}×${def.h}${def.special==='mine'?` | 기뢰 ${state.ships.player.filter(s=>s.alive&&s.special==='mine').reduce((a,s)=>a+s.minesLeft,0)}개`:''}</div>
           </div>
           ${def.special?`<div class="ship-badge" style="cursor:default">특수</div>`:''}
         </div>`;
@@ -1757,6 +1757,7 @@ function updateRightSidebar(){
         <div class="stat-row"><span class="stat-label">레이더</span><span class="stat-val">${s.radar}</span></div>
         <div class="stat-row"><span class="stat-label">사거리</span><span class="stat-val">${s.range}</span></div>
         <div class="stat-row"><span class="stat-label">내구성</span><span class="stat-val">${s.hp}/${s.maxHp}</span></div>
+        ${s.special==='mine'?`<div class="stat-row"><span class="stat-label">남은 기뢰</span><span class="stat-val" style="color:${s.minesLeft>0?'#ffa500':'#ff3355'}">${s.minesLeft}/10</span></div>`:''}
         <div class="hp-bar"><div class="hp-fill" style="width:${(s.hp/s.maxHp)*100}%;background:${s.hp/s.maxHp>0.5?'#00ff88':s.hp/s.maxHp>0.25?'#ffaa00':'#ff3355'}"></div></div>
       </div>`;
 
@@ -1765,7 +1766,7 @@ function updateRightSidebar(){
         sb.innerHTML+=`<button class="action-btn ${state.attackMode?'active':''}" onclick="toggleAttack()">T — 공격 ${state.attackMode?'[ON]':'[OFF]'}</button>`;
       }
       if(s.special==='mine'&&s.minesLeft>0){
-        sb.innerHTML+=`<div class="stat-row" style="margin-top:4px"><span class="stat-label">기뢰</span><span class="stat-val">${s.minesLeft}/10</span></div>`;
+
         sb.innerHTML+=`<button class="action-btn ${state.mineMode?'active':''}" onclick="toggleMine()">S — 기뢰 설치 ${state.mineMode?'[ON]':'[OFF]'}</button>`;
         if(state.mineMode){
           sb.innerHTML+=`<div style="font-size:12px;padding:5px 6px;background:rgba(255,165,0,0.06);border:1px solid rgba(255,165,0,0.2);color:#ffa500;line-height:1.6;">
